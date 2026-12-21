@@ -98,6 +98,7 @@ export interface DashboardNavItem {
     | "ai"
     | "settings";
   roles: readonly UserRole[];
+  implemented: boolean;
 }
 
 export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
@@ -106,47 +107,55 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
     href: APP_ROUTES.dashboard,
     icon: "overview",
     roles: ["ADMIN", "RECEPTIONIST"],
+    implemented: true,
   },
   {
     label: "Rooms",
     href: APP_ROUTES.dashboardRooms,
     icon: "rooms",
     roles: ["ADMIN", "RECEPTIONIST"],
+    implemented: true,
   },
   {
     label: "Reservations",
     href: APP_ROUTES.dashboardReservations,
     icon: "reservations",
     roles: ["ADMIN", "RECEPTIONIST"],
+    implemented: false,
   },
   {
     label: "Guests",
     href: APP_ROUTES.dashboardGuests,
     icon: "guests",
     roles: ["ADMIN", "RECEPTIONIST"],
+    implemented: false,
   },
   {
     label: "Staff",
     href: APP_ROUTES.dashboardStaff,
     icon: "staff",
     roles: ["ADMIN"],
+    implemented: false,
   },
   {
     label: "Reports",
     href: APP_ROUTES.dashboardReports,
     icon: "reports",
     roles: ["ADMIN"],
+    implemented: false,
   },
   {
     label: "AI Assistant",
     href: APP_ROUTES.dashboardAiAssistant,
     icon: "ai",
     roles: ["ADMIN", "RECEPTIONIST"],
+    implemented: false,
   },
   {
     label: "Settings",
     href: APP_ROUTES.dashboardSettings,
     icon: "settings",
     roles: ["ADMIN", "RECEPTIONIST"],
+    implemented: false,
   },
 ];

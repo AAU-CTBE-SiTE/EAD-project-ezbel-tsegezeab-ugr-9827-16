@@ -18,7 +18,12 @@ const DISALLOWED_REDIRECT_PREFIXES = [
  * Remove each prefix once its corresponding phase implements the route.
  */
 const UNIMPLEMENTED_ROUTE_PREFIXES = [
-  APP_ROUTES.dashboard, // Phase 4+
+  APP_ROUTES.dashboardReservations, // Phase 6
+  APP_ROUTES.dashboardGuests, // Phase 7
+  APP_ROUTES.dashboardStaff, // Phase 8
+  APP_ROUTES.dashboardReports, // Phase 9
+  APP_ROUTES.dashboardAiAssistant, // Phase 10
+  APP_ROUTES.dashboardSettings, // Phase 11
   APP_ROUTES.customerReservations, // Phase 12
   APP_ROUTES.customerProfile, // Phase 12
 ] as const;
@@ -93,11 +98,9 @@ export function getSafeRedirectPath(
 export function getDefaultRouteForRole(role: UserRole): string {
   switch (role) {
     case "ADMIN":
-      // Phase 4 will switch this to APP_ROUTES.dashboard
-      return APP_ROUTES.home;
+      return APP_ROUTES.dashboard;
     case "RECEPTIONIST":
-      // Phase 4 will switch this to APP_ROUTES.dashboard
-      return APP_ROUTES.home;
+      return APP_ROUTES.dashboard;
     case "CUSTOMER":
       // Phase 12 will switch this to APP_ROUTES.customerReservations
       return APP_ROUTES.rooms;
@@ -111,14 +114,12 @@ export interface RolePortalLink {
 
 /**
  * Returns a role-specific application link ONLY when that destination exists.
- * Returns null while dashboard and customer portal routes are not yet built.
  */
 export function getRolePortalLink(role: UserRole): RolePortalLink | null {
   switch (role) {
     case "ADMIN":
     case "RECEPTIONIST":
-      // Phase 4 will return { label: "Dashboard", href: APP_ROUTES.dashboard }
-      return null;
+      return { label: "Dashboard", href: APP_ROUTES.dashboard };
     case "CUSTOMER":
       // Phase 12 will return { label: "My Reservations", href: APP_ROUTES.customerReservations }
       return { label: "Explore Rooms", href: APP_ROUTES.rooms };

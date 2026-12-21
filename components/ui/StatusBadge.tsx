@@ -63,11 +63,18 @@ const ROOM_STATUS_TONES: Record<RoomStatus, BadgeTone> = {
   MAINTENANCE: "amber",
 };
 
-export function RoomStatusBadge({ status }: { status: RoomStatus }) {
+export function RoomStatusBadge({
+  status,
+  className,
+}: {
+  status: RoomStatus;
+  className?: string;
+}) {
   return (
     <StatusBadge
       label={ROOM_STATUS_LABELS[status]}
       tone={ROOM_STATUS_TONES[status]}
+      className={className}
     />
   );
 }
