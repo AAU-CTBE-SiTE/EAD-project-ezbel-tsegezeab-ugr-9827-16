@@ -8,6 +8,7 @@ export const APP_ROUTES = {
   contact: "/contact",
   login: "/login",
   register: "/register",
+  unauthorized: "/unauthorized",
   // Customer portal (Phase 12)
   customerReservations: "/my-reservations",
   customerProfile: "/profile",

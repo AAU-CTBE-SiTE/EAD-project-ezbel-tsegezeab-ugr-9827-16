@@ -1,4 +1,7 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
+import { GuestOnly } from "@/components/auth";
+import { LoadingState } from "@/components/ui";
 import { AuthSplitShell, RegisterForm } from "@/features/auth";
 
 export const metadata: Metadata = {
@@ -16,7 +19,13 @@ export default function RegisterPage() {
       heroTitle="A calm stay begins before you arrive."
       heroSubtitle="Create an account for effortless bookings and personal stay management."
     >
-      <RegisterForm />
+      <Suspense
+        fallback={<LoadingState message="Loading registration..." size="md" />}
+      >
+        <GuestOnly>
+          <RegisterForm />
+        </GuestOnly>
+      </Suspense>
     </AuthSplitShell>
   );
 }

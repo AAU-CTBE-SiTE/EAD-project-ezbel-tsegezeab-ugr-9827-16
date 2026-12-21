@@ -4,6 +4,7 @@
  */
 
 import { API_PATHS } from "@/lib/constants";
+import { env } from "@/lib/env";
 import type {
   AuthResponse,
   AuthUser,
@@ -25,19 +26,26 @@ export const authService = {
       payload,
       { skipAuth: true, skipUnauthorizedCallback: true }
     );
-    if (response.accessToken) {
+    if (env.authMode === "memory" && response.accessToken) {
       setInMemoryAccessToken(response.accessToken);
     }
     return response;
   },
 
   async register(payload: RegisterCustomerRequest): Promise<AuthResponse> {
+    // Public registration never sends a role field; backend assigns CUSTOMER.
+    const body: RegisterCustomerRequest = {
+      fullName: payload.fullName,
+      email: payload.email,
+      phone: payload.phone,
+      password: payload.password,
+    };
     const response = await apiClient.post<AuthResponse>(
       API_PATHS.authRegister,
-      payload,
+      body,
       { skipAuth: true, skipUnauthorizedCallback: true }
     );
-    if (response.accessToken) {
+    if (env.authMode === "memory" && response.accessToken) {
       setInMemoryAccessToken(response.accessToken);
     }
     return response;

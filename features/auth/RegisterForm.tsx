@@ -2,11 +2,18 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowRight, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { Button, ErrorMessage, Input } from "@/components/ui";
+import { useAuth } from "@/hooks/useAuth";
+import {
+  getDefaultRouteForRole,
+  getSafeRedirectPath,
+  pickFieldErrors,
+} from "@/lib/auth";
 import { APP_ROUTES } from "@/lib/constants";
 import { isStrongPassword, isValidEmail, isValidPhone } from "@/lib/validation";
-import { ApiError, authService } from "@/services";
+import { ApiError } from "@/services";
 
 interface RegisterErrors {
   fullName?: string;
@@ -16,16 +23,44 @@ interface RegisterErrors {
   confirmPassword?: string;
 }
 
+const REGISTER_ERROR_KEYS = [
+  "fullName",
+  "email",
+  "phone",
+  "password",
+  "confirmPassword",
+] as const;
+
 export function RegisterForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { register } = useAuth();
+
+  const safeNext = getSafeRedirectPath(searchParams.get("next"));
+
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errors, setErrors] = useState<RegisterErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [successNotice, setSuccessNotice] = useState<{
+    message: string;
+    requiresLogin: boolean;
+  } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const clearFieldError = (field: keyof RegisterErrors) => {
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
 
   const validate = (): RegisterErrors => {
     const next: RegisterErrors = {};
@@ -51,6 +86,7 @@ export function RegisterForm() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitError(null);
+    setSuccessNotice(null);
 
     const validationErrors = validate();
     setErrors(validationErrors);
@@ -60,20 +96,32 @@ export function RegisterForm() {
 
     setIsSubmitting(true);
     try {
-      await authService.register({
+      const result = await register({
         fullName: fullName.trim(),
         email: email.trim(),
         phone: phone.trim(),
         password,
       });
-      // Session context and automatic customer redirect will be wired in Phase 3.
-      setSubmitError(
-        "Registration succeeded with the gateway. Automatic sign-in and customer portal routing will be enabled in Phase 3."
-      );
+
+      if (result.authenticated && result.user) {
+        setSuccessNotice({
+          message: "Your StayEase account has been created. Redirecting...",
+          requiresLogin: false,
+        });
+        const destination = safeNext ?? getDefaultRouteForRole(result.user.role);
+        router.replace(destination);
+      } else {
+        setSuccessNotice({
+          message:
+            "Your StayEase account has been created. Please sign in with your new credentials to continue.",
+          requiresLogin: true,
+        });
+      }
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.fieldErrors) {
-          setErrors((prev) => ({ ...prev, ...err.fieldErrors }));
+        const mapped = pickFieldErrors(err.fieldErrors, REGISTER_ERROR_KEYS);
+        if (Object.keys(mapped).length > 0) {
+          setErrors((prev) => ({ ...prev, ...mapped }));
         }
         setSubmitError(err.message);
       } else {
@@ -86,10 +134,56 @@ export function RegisterForm() {
     }
   };
 
+  const loginHref = safeNext
+    ? `${APP_ROUTES.login}?next=${encodeURIComponent(safeNext)}`
+    : APP_ROUTES.login;
+
+  if (successNotice?.requiresLogin) {
+    return (
+      <div className="space-y-5">
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-lg border border-status-green-border bg-status-green-bg px-4 py-4 text-status-green-fg"
+        >
+          <CheckCircle2
+            className="mt-0.5 h-5 w-5 shrink-0"
+            aria-hidden="true"
+          />
+          <div>
+            <p className="text-sm font-semibold">Account created</p>
+            <p className="mt-1 text-xs leading-relaxed opacity-95">
+              {successNotice.message}
+            </p>
+          </div>
+        </div>
+        <Link
+          href={loginHref}
+          className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-md bg-primary px-6 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
+        >
+          <span>Proceed to Sign In</span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
+      {successNotice ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-lg border border-status-green-border bg-status-green-bg px-4 py-3 text-status-green-fg"
+        >
+          <CheckCircle2
+            className="mt-0.5 h-4 w-4 shrink-0"
+            aria-hidden="true"
+          />
+          <p className="text-sm font-medium">{successNotice.message}</p>
+        </div>
+      ) : null}
+
       {submitError ? (
-        <ErrorMessage title="Registration notice" message={submitError} />
+        <ErrorMessage title="Unable to create account" message={submitError} />
       ) : null}
 
       <Input
@@ -99,7 +193,10 @@ export function RegisterForm() {
         placeholder="Your full name"
         value={fullName}
         error={errors.fullName}
-        onChange={(e) => setFullName(e.target.value)}
+        onChange={(e) => {
+          setFullName(e.target.value);
+          clearFieldError("fullName");
+        }}
       />
 
       <Input
@@ -110,7 +207,10 @@ export function RegisterForm() {
         placeholder="you@example.com"
         value={email}
         error={errors.email}
-        onChange={(e) => setEmail(e.target.value)}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          clearFieldError("email");
+        }}
       />
 
       <Input
@@ -121,7 +221,10 @@ export function RegisterForm() {
         placeholder="+1 555 010 0100"
         value={phone}
         error={errors.phone}
-        onChange={(e) => setPhone(e.target.value)}
+        onChange={(e) => {
+          setPhone(e.target.value);
+          clearFieldError("phone");
+        }}
       />
 
       <Input
@@ -133,7 +236,10 @@ export function RegisterForm() {
         value={password}
         error={errors.password}
         hint="Include both letters and numbers."
-        onChange={(e) => setPassword(e.target.value)}
+        onChange={(e) => {
+          setPassword(e.target.value);
+          clearFieldError("password");
+        }}
         rightElement={
           <button
             type="button"
@@ -152,13 +258,34 @@ export function RegisterForm() {
 
       <Input
         label="Confirm password"
-        type={showPassword ? "text" : "password"}
+        type={showConfirmPassword ? "text" : "password"}
         autoComplete="new-password"
         required
         placeholder="Re-enter your password"
         value={confirmPassword}
         error={errors.confirmPassword}
-        onChange={(e) => setConfirmPassword(e.target.value)}
+        onChange={(e) => {
+          setConfirmPassword(e.target.value);
+          clearFieldError("confirmPassword");
+        }}
+        rightElement={
+          <button
+            type="button"
+            onClick={() => setShowConfirmPassword((prev) => !prev)}
+            aria-label={
+              showConfirmPassword
+                ? "Hide confirm password"
+                : "Show confirm password"
+            }
+            className="cursor-pointer rounded p-1 text-muted transition-colors hover:text-foreground"
+          >
+            {showConfirmPassword ? (
+              <EyeOff className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Eye className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        }
       />
 
       <div className="pt-2">
@@ -166,6 +293,7 @@ export function RegisterForm() {
           type="submit"
           size="lg"
           isLoading={isSubmitting}
+          disabled={Boolean(successNotice)}
           rightIcon={<ArrowRight className="h-4 w-4" aria-hidden="true" />}
           className="w-full"
         >
@@ -176,7 +304,7 @@ export function RegisterForm() {
       <p className="pt-2 text-center text-xs text-muted">
         Already have an account?{" "}
         <Link
-          href={APP_ROUTES.login}
+          href={loginHref}
           className="font-semibold text-primary hover:underline"
         >
           Sign in

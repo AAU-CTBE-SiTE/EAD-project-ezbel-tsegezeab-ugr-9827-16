@@ -1,4 +1,7 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
+import { GuestOnly } from "@/components/auth";
+import { LoadingState } from "@/components/ui";
 import { AuthSplitShell, LoginForm } from "@/features/auth";
 
 export const metadata: Metadata = {
@@ -14,7 +17,11 @@ export default function LoginPage() {
       title="Welcome back."
       subtitle="Sign in to your StayEase account."
     >
-      <LoginForm />
+      <Suspense fallback={<LoadingState message="Loading sign in..." size="md" />}>
+        <GuestOnly>
+          <LoginForm />
+        </GuestOnly>
+      </Suspense>
     </AuthSplitShell>
   );
 }
