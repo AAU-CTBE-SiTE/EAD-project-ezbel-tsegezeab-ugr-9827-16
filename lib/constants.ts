@@ -121,7 +121,7 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
     href: APP_ROUTES.dashboardReservations,
     icon: "reservations",
     roles: ["ADMIN", "RECEPTIONIST"],
-    implemented: false,
+    implemented: true,
   },
   {
     label: "Guests",

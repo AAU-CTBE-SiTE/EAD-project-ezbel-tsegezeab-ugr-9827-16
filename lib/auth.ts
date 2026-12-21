@@ -18,7 +18,6 @@ const DISALLOWED_REDIRECT_PREFIXES = [
  * Remove each prefix once its corresponding phase implements the route.
  */
 const UNIMPLEMENTED_ROUTE_PREFIXES = [
-  APP_ROUTES.dashboardReservations, // Phase 6
   APP_ROUTES.dashboardGuests, // Phase 7
   APP_ROUTES.dashboardStaff, // Phase 8
   APP_ROUTES.dashboardReports, // Phase 9

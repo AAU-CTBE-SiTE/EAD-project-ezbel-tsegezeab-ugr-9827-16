@@ -54,9 +54,9 @@ const SHORTCUT_ITEMS: readonly ShortcutItem[] = [
   {
     label: "Reservation Desk",
     description: "Confirm, check in, check out, and cancel bookings.",
+    href: APP_ROUTES.dashboardReservations,
     icon: CalendarCheck,
     roles: ["ADMIN", "RECEPTIONIST"],
-    phase: "Phase 6",
   },
   {
     label: "Guest Directory",
