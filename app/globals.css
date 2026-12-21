@@ -3,13 +3,17 @@
 @theme inline {
   /* StayEase Brand Palette */
   --color-primary: #183d30;
+  --color-primary-deep: #16382c;
   --color-primary-hover: #214d3c;
-  --color-primary-light: #e9f0ec;
+  --color-primary-light: #e5eee8;
+  --color-sage: #e5eee8;
+  --color-sage-muted: #eef3ef;
+  --color-sage-border: #d4e0d8;
   --color-secondary: #214d3c;
   --color-accent-gold: #b08d57;
 
   /* Neutrals */
-  --color-background: #f8f6f1;
+  --color-background: #faf8f4;
   --color-surface: #ffffff;
   --color-surface-muted: #f2efe9;
   --color-border: #e5e0d8;

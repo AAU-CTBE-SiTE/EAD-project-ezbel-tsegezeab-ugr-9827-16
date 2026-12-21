@@ -77,11 +77,11 @@ export const DEFAULT_PAGE_SIZE = 10;
 export const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 
 export const PUBLIC_NAV_ITEMS = [
-  { label: "Home", href: APP_ROUTES.home },
-  { label: "Our Rooms", href: APP_ROUTES.rooms },
-  { label: "Amenities", href: APP_ROUTES.amenities },
-  { label: "About Us", href: APP_ROUTES.about },
-  { label: "Contact", href: APP_ROUTES.contact },
+  { label: "Home", href: "/#home", sectionId: "home", routePrefix: "/" },
+  { label: "Our Rooms", href: "/#rooms", sectionId: "rooms", routePrefix: "/rooms" },
+  { label: "About Us", href: "/#about", sectionId: "about", routePrefix: "/about" },
+  { label: "Amenities", href: "/#amenities", sectionId: "amenities", routePrefix: "/amenities" },
+  { label: "Contact", href: "/#contact", sectionId: "contact", routePrefix: "/contact" },
 ] as const;
 
 export interface DashboardNavItem {

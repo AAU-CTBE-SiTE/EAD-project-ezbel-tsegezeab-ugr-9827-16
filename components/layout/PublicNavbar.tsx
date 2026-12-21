@@ -1,61 +1,167 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X } from "lucide-react";
+import { ArrowUpRight, Menu, X } from "lucide-react";
 import { APP_ROUTES, PUBLIC_NAV_ITEMS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "./BrandMark";
 
+const HEADER_OFFSET_PX = 140;
+
+function computeActiveSection(): string {
+  const scrollBottom = window.innerHeight + window.scrollY;
+  const docHeight = document.documentElement.scrollHeight;
+
+  if (docHeight - scrollBottom <= 48) {
+    return "contact";
+  }
+
+  let activeId = "home";
+  let closestTop = -Infinity;
+
+  for (const item of PUBLIC_NAV_ITEMS) {
+    const el = document.getElementById(item.sectionId);
+    if (!el) continue;
+
+    const top = el.getBoundingClientRect().top;
+    if (top <= HEADER_OFFSET_PX && top > closestTop) {
+      closestTop = top;
+      activeId = item.sectionId;
+    }
+  }
+
+  return activeId;
+}
+
 export function PublicNavbar() {
   const pathname = usePathname();
+  const isHome = pathname === "/";
+
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState("home");
+
+  useEffect(() => {
+    if (!isHome) return;
+
+    let frameId = 0;
+
+    const updateActive = () => {
+      frameId = 0;
+      setActiveSection(computeActiveSection());
+    };
+
+    const scheduleUpdate = () => {
+      if (frameId === 0) {
+        frameId = window.requestAnimationFrame(updateActive);
+      }
+    };
+
+    scheduleUpdate();
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate, { passive: true });
+
+    return () => {
+      if (frameId !== 0) {
+        window.cancelAnimationFrame(frameId);
+      }
+      window.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+    };
+  }, [isHome]);
+
+  const isNavItemActive = (
+    sectionId: string,
+    routePrefix: string
+  ): boolean => {
+    if (isHome) {
+      return activeSection === sectionId;
+    }
+    if (routePrefix === "/") {
+      return false;
+    }
+    return pathname.startsWith(routePrefix);
+  };
+
+  const handleSectionClick = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    sectionId: string
+  ) => {
+    if (!isHome) {
+      setMobileOpen(false);
+      return;
+    }
+
+    const target = document.getElementById(sectionId);
+    if (!target) {
+      setMobileOpen(false);
+      return;
+    }
+
+    event.preventDefault();
+    setMobileOpen(false);
+    setActiveSection(sectionId);
+
+    if (sectionId === "home") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    window.history.replaceState(null, "", `#${sectionId}`);
+  };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/80 bg-surface/95 backdrop-blur-xs">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-40 border-b border-border/70 bg-surface/95 backdrop-blur-xs">
+      <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <BrandMark showTagline />
 
         <nav
           aria-label="Primary navigation"
-          className="hidden items-center gap-7 md:flex"
+          className="hidden items-center gap-6 lg:flex xl:gap-8"
         >
           {PUBLIC_NAV_ITEMS.map((item) => {
-            const isActive =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
+            const isActive = isNavItemActive(item.sectionId, item.routePrefix);
 
             return (
               <Link
-                key={item.href}
+                key={item.sectionId}
                 href={item.href}
+                onClick={(e) => handleSectionClick(e, item.sectionId)}
+                aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "text-sm font-medium transition-colors",
+                  "relative py-1 text-[13px] font-medium whitespace-nowrap transition-colors",
                   isActive
-                    ? "text-primary"
+                    ? "text-foreground"
                     : "text-muted hover:text-foreground"
                 )}
               >
                 {item.label}
+                {isActive ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-1 left-1/2 h-[2px] w-4 -translate-x-1/2 rounded-full bg-primary transition-all"
+                  />
+                ) : null}
               </Link>
             );
           })}
         </nav>
 
-        <div className="hidden items-center gap-3 md:flex">
+        <div className="hidden items-center gap-5 lg:flex">
           <Link
             href={APP_ROUTES.login}
-            className="inline-flex h-9 items-center justify-center rounded-md px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-muted"
+            className="text-[13px] font-medium whitespace-nowrap text-foreground transition-colors hover:text-primary"
           >
-            Sign In
+            Login
           </Link>
           <Link
-            href={APP_ROUTES.rooms}
-            className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
+            href={APP_ROUTES.register}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-[4px] bg-primary px-5 text-[13px] font-medium whitespace-nowrap text-white transition-colors hover:bg-primary-hover"
           >
-            Book Your Stay
+            <span>Register</span>
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
 
@@ -65,7 +171,7 @@ export function PublicNavbar() {
           aria-expanded={mobileOpen}
           aria-controls="mobile-primary-nav"
           aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
-          className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-md border border-border text-foreground transition-colors hover:bg-surface-muted md:hidden"
+          className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-md border border-border text-foreground transition-colors hover:bg-surface-muted lg:hidden"
         >
           {mobileOpen ? (
             <X className="h-5 w-5" aria-hidden="true" />
@@ -78,24 +184,22 @@ export function PublicNavbar() {
       {mobileOpen ? (
         <div
           id="mobile-primary-nav"
-          className="border-t border-border bg-surface px-4 py-4 md:hidden"
+          className="border-t border-border bg-surface px-4 py-4 lg:hidden"
         >
           <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
             {PUBLIC_NAV_ITEMS.map((item) => {
-              const isActive =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(item.href);
+              const isActive = isNavItemActive(item.sectionId, item.routePrefix);
 
               return (
                 <Link
-                  key={item.href}
+                  key={item.sectionId}
                   href={item.href}
-                  onClick={() => setMobileOpen(false)}
+                  onClick={(e) => handleSectionClick(e, item.sectionId)}
+                  aria-current={isActive ? "page" : undefined}
                   className={cn(
                     "rounded-md px-3 py-2.5 text-sm font-medium transition-colors",
                     isActive
-                      ? "bg-primary-light text-primary"
+                      ? "bg-sage text-primary"
                       : "text-foreground hover:bg-surface-muted"
                   )}
                 >
@@ -110,14 +214,15 @@ export function PublicNavbar() {
               onClick={() => setMobileOpen(false)}
               className="inline-flex h-10 items-center justify-center rounded-md border border-border text-sm font-medium text-foreground transition-colors hover:bg-surface-muted"
             >
-              Sign In
+              Login
             </Link>
             <Link
-              href={APP_ROUTES.rooms}
+              href={APP_ROUTES.register}
               onClick={() => setMobileOpen(false)}
-              className="inline-flex h-10 items-center justify-center rounded-md bg-primary text-sm font-medium text-white transition-colors hover:bg-primary-hover"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-[4px] bg-primary text-sm font-medium text-white transition-colors hover:bg-primary-hover"
             >
-              Book Your Stay
+              <span>Register</span>
+              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
         </div>
