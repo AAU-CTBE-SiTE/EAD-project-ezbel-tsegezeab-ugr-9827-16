@@ -15,17 +15,9 @@ const DISALLOWED_REDIRECT_PREFIXES = [
 
 /**
  * Portal routes reserved for future phases that do not exist yet.
- * Remove each prefix once its corresponding phase implements the route.
+ * All planned StayEase routes are now implemented.
  */
-const UNIMPLEMENTED_ROUTE_PREFIXES = [
-  APP_ROUTES.dashboardGuests, // Phase 7
-  APP_ROUTES.dashboardStaff, // Phase 8
-  APP_ROUTES.dashboardReports, // Phase 9
-  APP_ROUTES.dashboardAiAssistant, // Phase 10
-  APP_ROUTES.dashboardSettings, // Phase 11
-  APP_ROUTES.customerReservations, // Phase 12
-  APP_ROUTES.customerProfile, // Phase 12
-] as const;
+const UNIMPLEMENTED_ROUTE_PREFIXES: readonly string[] = [];
 
 function startsWithPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -101,8 +93,7 @@ export function getDefaultRouteForRole(role: UserRole): string {
     case "RECEPTIONIST":
       return APP_ROUTES.dashboard;
     case "CUSTOMER":
-      // Phase 12 will switch this to APP_ROUTES.customerReservations
-      return APP_ROUTES.rooms;
+      return APP_ROUTES.customerReservations;
   }
 }
 
@@ -112,7 +103,7 @@ export interface RolePortalLink {
 }
 
 /**
- * Returns a role-specific application link ONLY when that destination exists.
+ * Returns a role-specific application link.
  */
 export function getRolePortalLink(role: UserRole): RolePortalLink | null {
   switch (role) {
@@ -120,8 +111,10 @@ export function getRolePortalLink(role: UserRole): RolePortalLink | null {
     case "RECEPTIONIST":
       return { label: "Dashboard", href: APP_ROUTES.dashboard };
     case "CUSTOMER":
-      // Phase 12 will return { label: "My Reservations", href: APP_ROUTES.customerReservations }
-      return { label: "Explore Rooms", href: APP_ROUTES.rooms };
+      return {
+        label: "My Reservations",
+        href: APP_ROUTES.customerReservations,
+      };
   }
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -8,28 +8,43 @@ import {
   ArrowUpRight,
   BedDouble,
   Check,
+  CheckCircle2,
   Layers,
   Maximize2,
   Users,
 } from "lucide-react";
 import {
+  Button,
   ErrorMessage,
   Input,
   LoadingState,
   RoomStatusBadge,
+  Textarea,
 } from "@/components/ui";
+import { useAuth } from "@/hooks/useAuth";
 import { APP_ROUTES, ROOM_CATEGORY_LABELS } from "@/lib/constants";
 import { calculateNights, formatCurrency } from "@/lib/utils";
-import { isValidDateRange } from "@/lib/validation";
-import { ApiError, roomService } from "@/services";
-import type { RoomDto } from "@/types";
+import { isNotPastDate, isValidDateRange } from "@/lib/validation";
+import { ApiError, reservationService, roomService } from "@/services";
+import type { ReservationDto, RoomDto } from "@/types";
 import { getRoomFallbackImage } from "./editorial";
 
 export interface RoomDetailViewProps {
   roomId: string;
 }
 
+function getTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 export function RoomDetailView({ roomId }: RoomDetailViewProps) {
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const todayIso = getTodayIso();
+
   const [room, setRoom] = useState<RoomDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +54,12 @@ export function RoomDetailView({ roomId }: RoomDetailViewProps) {
   const [checkInDate, setCheckInDate] = useState("");
   const [checkOutDate, setCheckOutDate] = useState("");
   const [guests, setGuests] = useState("1");
+  const [specialRequests, setSpecialRequests] = useState("");
+
+  const [bookingSubmitting, setBookingSubmitting] = useState(false);
+  const [bookingError, setBookingError] = useState<string | null>(null);
+  const [createdReservation, setCreatedReservation] =
+    useState<ReservationDto | null>(null);
 
   useEffect(() => {
     let ignore = false;
@@ -117,9 +138,63 @@ export function RoomDetailView({ roomId }: RoomDetailViewProps) {
   const dateRangeInvalid =
     Boolean(checkInDate) && Boolean(checkOutDate) && !hasValidRange;
 
+  const isCustomer = isAuthenticated && user?.role === "CUSTOMER";
+  const isStaff =
+    isAuthenticated &&
+    (user?.role === "ADMIN" || user?.role === "RECEPTIONIST");
+
   const loginBookingUrl = `${APP_ROUTES.login}?next=${encodeURIComponent(
     `${APP_ROUTES.rooms}/${room.id}`
   )}`;
+
+  const handleBookRoom = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBookingError(null);
+
+    if (!checkInDate || !isNotPastDate(checkInDate)) {
+      setBookingError("Please choose a check-in date today or later.");
+      return;
+    }
+    if (!hasValidRange) {
+      setBookingError("Check-out date must be after your check-in date.");
+      return;
+    }
+    const parsedGuests = Number(guests);
+    if (
+      !Number.isInteger(parsedGuests) ||
+      parsedGuests < 1 ||
+      parsedGuests > room.capacity
+    ) {
+      setBookingError(
+        `Please enter between 1 and ${room.capacity} ${
+          room.capacity === 1 ? "guest" : "guests"
+        }.`
+      );
+      return;
+    }
+
+    setBookingSubmitting(true);
+    try {
+      const created = await reservationService.create({
+        roomId: room.id,
+        checkInDate,
+        checkOutDate,
+        numberOfGuests: parsedGuests,
+        specialRequests: specialRequests.trim() || undefined,
+      });
+      setCreatedReservation(created);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setBookingError(err.message);
+      } else {
+        setBookingError(
+          "Unable to complete your reservation right now. Please try again."
+        );
+      }
+    } finally {
+      setBookingSubmitting(false);
+    }
+  };
 
   return (
     <div className="space-y-10">
@@ -255,7 +330,7 @@ export function RoomDetailView({ roomId }: RoomDetailViewProps) {
           </div>
         </div>
 
-        {/* Right: Stay Summary & Reservation Entry */}
+        {/* Right: Stay Summary & Reservation Booking Flow */}
         <aside className="lg:col-span-5">
           <div className="sticky top-28 rounded-xl border border-border bg-surface p-6 shadow-card sm:p-7">
             <div className="flex items-baseline justify-between border-b border-border/80 pb-5">
@@ -273,86 +348,182 @@ export function RoomDetailView({ roomId }: RoomDetailViewProps) {
               <RoomStatusBadge status={room.status} />
             </div>
 
-            <div className="mt-6 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Input
-                  label="Check-in"
-                  type="date"
-                  value={checkInDate}
-                  onChange={(e) => setCheckInDate(e.target.value)}
-                />
-                <Input
-                  label="Check-out"
-                  type="date"
-                  value={checkOutDate}
-                  min={checkInDate || undefined}
-                  error={
-                    dateRangeInvalid
-                      ? "Must be after check-in."
-                      : undefined
-                  }
-                  onChange={(e) => setCheckOutDate(e.target.value)}
-                />
-              </div>
-
-              <Input
-                label="Guests"
-                type="number"
-                min={1}
-                max={room.capacity}
-                value={guests}
-                onChange={(e) => setGuests(e.target.value)}
-                hint={`Maximum capacity: ${room.capacity} ${
-                  room.capacity === 1 ? "guest" : "guests"
-                }.`}
-              />
-
-              {hasValidRange && nights > 0 ? (
-                <div className="flex items-center justify-between rounded-lg bg-sage px-4 py-4">
-                  <div>
-                    <p className="text-xs font-medium text-primary">
-                      Estimated stay ({nights}{" "}
-                      {nights === 1 ? "night" : "nights"})
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-primary/75">
-                      Final total is confirmed by the reservation service.
-                    </p>
-                  </div>
-                  <span className="font-display text-2xl font-normal text-primary">
-                    {formatCurrency(nights * room.pricePerNight, room.currency)}
-                  </span>
-                </div>
-              ) : null}
-
-              {room.status === "AVAILABLE" ? (
-                <Link
-                  href={loginBookingUrl}
-                  className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-[4px] bg-primary px-6 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
+            {createdReservation ? (
+              <div className="mt-6 space-y-5">
+                <div
+                  role="status"
+                  className="rounded-lg border border-status-green-border bg-status-green-bg p-4 text-status-green-fg"
                 >
-                  <span>Sign in to Reserve</span>
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle2
+                      className="mt-0.5 h-5 w-5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <p className="text-sm font-semibold">
+                        Reservation submitted
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed opacity-95">
+                        Confirmation code:{" "}
+                        <strong>{createdReservation.reservationCode}</strong>{" "}
+                        &middot; Total:{" "}
+                        <strong>
+                          {formatCurrency(
+                            createdReservation.totalAmount,
+                            createdReservation.currency
+                          )}
+                        </strong>
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <Link
+                  href={APP_ROUTES.customerReservations}
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[4px] bg-primary px-6 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
+                >
+                  <span>View My Reservations</span>
                   <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
-              ) : (
-                <div className="rounded-md border border-border bg-surface-muted px-4 py-3 text-center text-xs text-muted">
-                  This room is currently marked as{" "}
-                  <strong className="text-foreground">
-                    {room.status.toLowerCase()}
-                  </strong>
-                  . Check another room or different dates.
-                </div>
-              )}
+              </div>
+            ) : (
+              <form
+                onSubmit={(e) => void handleBookRoom(e)}
+                noValidate
+                className="mt-6 space-y-4"
+              >
+                {bookingError ? (
+                  <ErrorMessage
+                    title="Unable to reserve room"
+                    message={bookingError}
+                  />
+                ) : null}
 
-              <p className="text-center text-xs text-muted">
-                New guest?{" "}
-                <Link
-                  href={APP_ROUTES.register}
-                  className="font-medium text-primary underline underline-offset-4 hover:opacity-80"
-                >
-                  Create an account
-                </Link>{" "}
-                to make and manage reservations.
-              </p>
-            </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Input
+                    label="Check-in"
+                    type="date"
+                    min={todayIso}
+                    value={checkInDate}
+                    onChange={(e) => {
+                      setCheckInDate(e.target.value);
+                      setBookingError(null);
+                    }}
+                  />
+                  <Input
+                    label="Check-out"
+                    type="date"
+                    value={checkOutDate}
+                    min={checkInDate || todayIso}
+                    error={
+                      dateRangeInvalid
+                        ? "Must be after check-in."
+                        : undefined
+                    }
+                    onChange={(e) => {
+                      setCheckOutDate(e.target.value);
+                      setBookingError(null);
+                    }}
+                  />
+                </div>
+
+                <Input
+                  label="Guests"
+                  type="number"
+                  min={1}
+                  max={room.capacity}
+                  value={guests}
+                  onChange={(e) => {
+                    setGuests(e.target.value);
+                    setBookingError(null);
+                  }}
+                  hint={`Maximum capacity: ${room.capacity} ${
+                    room.capacity === 1 ? "guest" : "guests"
+                  }.`}
+                />
+
+                {isCustomer ? (
+                  <Textarea
+                    label="Special requests"
+                    rows={2}
+                    placeholder="Early arrival, pillow preference... (optional)"
+                    value={specialRequests}
+                    onChange={(e) => setSpecialRequests(e.target.value)}
+                  />
+                ) : null}
+
+                {hasValidRange && nights > 0 ? (
+                  <div className="flex items-center justify-between rounded-lg bg-sage px-4 py-4">
+                    <div>
+                      <p className="text-xs font-medium text-primary">
+                        Estimated stay ({nights}{" "}
+                        {nights === 1 ? "night" : "nights"})
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-primary/75">
+                        Final total is confirmed by the reservation service.
+                      </p>
+                    </div>
+                    <span className="font-display text-2xl font-normal text-primary">
+                      {formatCurrency(nights * room.pricePerNight, room.currency)}
+                    </span>
+                  </div>
+                ) : null}
+
+                {room.status !== "AVAILABLE" ? (
+                  <div className="rounded-md border border-border bg-surface-muted px-4 py-3 text-center text-xs text-muted">
+                    This room is currently marked as{" "}
+                    <strong className="text-foreground">
+                      {room.status.toLowerCase()}
+                    </strong>
+                    . Check another room or different dates.
+                  </div>
+                ) : authLoading ? (
+                  <Button size="lg" disabled isLoading className="w-full">
+                    Checking session...
+                  </Button>
+                ) : isCustomer ? (
+                  <Button
+                    type="submit"
+                    size="lg"
+                    isLoading={bookingSubmitting}
+                    rightIcon={
+                      <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                    }
+                    className="w-full"
+                  >
+                    Reserve this room
+                  </Button>
+                ) : isStaff ? (
+                  <Link
+                    href={APP_ROUTES.dashboardReservations}
+                    className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-[4px] bg-primary px-6 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
+                  >
+                    <span>Manage in Reservations</span>
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                ) : (
+                  <Link
+                    href={loginBookingUrl}
+                    className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-[4px] bg-primary px-6 text-sm font-medium text-white transition-colors hover:bg-primary-hover"
+                  >
+                    <span>Sign in to Reserve</span>
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                )}
+
+                {!isAuthenticated ? (
+                  <p className="text-center text-xs text-muted">
+                    New guest?{" "}
+                    <Link
+                      href={APP_ROUTES.register}
+                      className="font-medium text-primary underline underline-offset-4 hover:opacity-80"
+                    >
+                      Create an account
+                    </Link>{" "}
+                    to make and manage reservations.
+                  </p>
+                ) : null}
+              </form>
+            )}
           </div>
         </aside>
       </div>

@@ -61,37 +61,37 @@ const SHORTCUT_ITEMS: readonly ShortcutItem[] = [
   {
     label: "Guest Directory",
     description: "Manage guest profiles and stay histories.",
+    href: APP_ROUTES.dashboardGuests,
     icon: Users,
     roles: ["ADMIN", "RECEPTIONIST"],
-    phase: "Phase 7",
   },
   {
     label: "Staff Management",
     description: "Create staff accounts, assign roles, and manage access.",
+    href: APP_ROUTES.dashboardStaff,
     icon: UserCog,
     roles: ["ADMIN"],
-    phase: "Phase 8",
   },
   {
     label: "Reports & Analytics",
     description: "Explore revenue trends and category performance.",
+    href: APP_ROUTES.dashboardReports,
     icon: BarChart3,
     roles: ["ADMIN"],
-    phase: "Phase 9",
   },
   {
     label: "AI Hotel Assistant",
     description: "Query live property data using Spring AI.",
+    href: APP_ROUTES.dashboardAiAssistant,
     icon: Bot,
     roles: ["ADMIN", "RECEPTIONIST"],
-    phase: "Phase 10",
   },
   {
     label: "Property Settings",
     description: "Configure hotel details, profile, and preferences.",
+    href: APP_ROUTES.dashboardSettings,
     icon: Settings,
     roles: ["ADMIN", "RECEPTIONIST"],
-    phase: "Phase 11",
   },
 ];
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Search } from "lucide-react";
+import { ArrowRight, Plus, Search } from "lucide-react";
 import {
   Button,
   ErrorMessage,
@@ -10,6 +10,7 @@ import {
   Select,
   Textarea,
 } from "@/components/ui";
+import { GuestFormModal } from "@/features/guests/GuestFormModal";
 import { useDebounce } from "@/hooks";
 import { pickFieldErrors } from "@/lib/auth";
 import { ROOM_CATEGORY_LABELS } from "@/lib/constants";
@@ -62,6 +63,7 @@ export function NewReservationModal({
   const [guestsLoading, setGuestsLoading] = useState(true);
   const [guestsError, setGuestsError] = useState<string | null>(null);
   const [guestId, setGuestId] = useState("");
+  const [registerGuestOpen, setRegisterGuestOpen] = useState(false);
 
   const [checkInDate, setCheckInDate] = useState(todayIso);
   const [checkOutDate, setCheckOutDate] = useState("");
@@ -260,7 +262,18 @@ export function NewReservationModal({
     value: room.id,
   }));
 
+  const handleGuestCreated = (createdGuest: GuestDto) => {
+    setRegisterGuestOpen(false);
+    setGuestsError(null);
+    setGuests((prev) =>
+      prev.some((g) => g.id === createdGuest.id) ? prev : [createdGuest, ...prev]
+    );
+    setGuestId(createdGuest.id);
+    clearFieldError("guestId");
+  };
+
   return (
+    <>
     <Modal
       open={open}
       onClose={onClose}
@@ -299,16 +312,28 @@ export function NewReservationModal({
 
         {/* Guest lookup + select */}
         <div className="space-y-2.5">
-          <Input
-            label="Search guest"
-            placeholder="Filter guests by name or email..."
-            value={guestSearch}
-            leftIcon={<Search className="h-4 w-4" />}
-            onChange={(e) => {
-              setGuestSearch(e.target.value);
-              setGuestsLoading(true);
-            }}
-          />
+          <div className="flex items-end gap-2">
+            <Input
+              label="Search guest"
+              placeholder="Filter guests by name or email..."
+              value={guestSearch}
+              leftIcon={<Search className="h-4 w-4" />}
+              onChange={(e) => {
+                setGuestSearch(e.target.value);
+                setGuestsLoading(true);
+              }}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              onClick={() => setRegisterGuestOpen(true)}
+              leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+              className="shrink-0"
+            >
+              New guest
+            </Button>
+          </div>
 
           {guestsError ? (
             <ErrorMessage title="Guest lookup failed" message={guestsError} />
@@ -329,7 +354,7 @@ export function NewReservationModal({
               error={errors.guestId}
               hint={
                 !guestsLoading && guests.length === 0
-                  ? "Register a guest first in Guest Management (Phase 7) or via customer registration."
+                  ? "No guests found. Use New guest above to register a guest profile first."
                   : undefined
               }
               onChange={(e) => {
@@ -457,5 +482,15 @@ export function NewReservationModal({
         </div>
       </form>
     </Modal>
+
+    {registerGuestOpen ? (
+      <GuestFormModal
+        open={registerGuestOpen}
+        guest={null}
+        onClose={() => setRegisterGuestOpen(false)}
+        onSaved={(savedGuest) => handleGuestCreated(savedGuest)}
+      />
+    ) : null}
+    </>
   );
 }
