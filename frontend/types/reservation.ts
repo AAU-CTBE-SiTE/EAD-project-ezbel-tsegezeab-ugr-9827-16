@@ -44,6 +44,14 @@ export interface CreateReservationRequest {
   specialRequests?: string;
 }
 
+export interface UpdateReservationRequest {
+  roomId: string;
+  checkInDate: string;
+  checkOutDate: string;
+  numberOfGuests: number;
+  specialRequests?: string;
+}
+
 export interface UpdateReservationStatusRequest {
   status: ReservationStatus;
   reason?: string;

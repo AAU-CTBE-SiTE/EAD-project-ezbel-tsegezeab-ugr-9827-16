@@ -30,6 +30,7 @@ const STATUS_OPTIONS: readonly RoomStatus[] = [
   "AVAILABLE",
   "OCCUPIED",
   "MAINTENANCE",
+  "INACTIVE",
 ];
 
 export function RoomsTable({

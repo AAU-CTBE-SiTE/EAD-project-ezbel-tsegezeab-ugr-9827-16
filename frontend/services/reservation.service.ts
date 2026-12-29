@@ -9,6 +9,7 @@ import type {
   PageResponse,
   ReservationDto,
   ReservationFilterParams,
+  UpdateReservationRequest,
   UpdateReservationStatusRequest,
 } from "@/types";
 import { apiClient } from "./api-client";
@@ -30,6 +31,14 @@ export const reservationService = {
     );
   },
 
+  getUnavailableRoomIds(
+    checkInDate: string,
+    checkOutDate: string
+  ): Promise<number[]> {
+    const qs = buildQueryString({ checkInDate, checkOutDate });
+    return apiClient.get<number[]>(`${API_PATHS.unavailableRooms}${qs}`);
+  },
+
   getById(id: string): Promise<ReservationDto> {
     return apiClient.get<ReservationDto>(
       `${API_PATHS.reservations}/${encodeURIComponent(id)}`
@@ -38,6 +47,16 @@ export const reservationService = {
 
   create(payload: CreateReservationRequest): Promise<ReservationDto> {
     return apiClient.post<ReservationDto>(API_PATHS.reservations, payload);
+  },
+
+  update(
+    id: string,
+    payload: UpdateReservationRequest
+  ): Promise<ReservationDto> {
+    return apiClient.put<ReservationDto>(
+      `${API_PATHS.reservations}/${encodeURIComponent(id)}`,
+      payload
+    );
   },
 
   updateStatus(

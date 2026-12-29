@@ -157,7 +157,49 @@ export async function apiRequest<T>(
     return undefined as T;
   }
 
-  return (await response.json()) as T;
+  const json: unknown = await response.json();
+  return normalizePagePayload(json) as T;
+}
+
+/**
+ * Aligns Spring Data PageImpl (`number`) and PagedModel (`page: { number, ... }`)
+ * payloads with StayEase's `PageResponse<T>` contract (`page`, `size`, `totalElements`, ...).
+ */
+function normalizePagePayload(payload: unknown): unknown {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return payload;
+  }
+  const obj = payload as Record<string, unknown>;
+  if (!Array.isArray(obj.content)) {
+    return payload;
+  }
+  if (typeof obj.page === "number") {
+    return payload;
+  }
+  if (typeof obj.number === "number" && typeof obj.totalElements === "number") {
+    return {
+      ...obj,
+      page: obj.number,
+    };
+  }
+  if (obj.page && typeof obj.page === "object" && !Array.isArray(obj.page)) {
+    const meta = obj.page as Record<string, unknown>;
+    if (typeof meta.number === "number" && typeof meta.totalElements === "number") {
+      const totalPages =
+        typeof meta.totalPages === "number" ? meta.totalPages : 0;
+      const pageNum = meta.number;
+      return {
+        ...obj,
+        page: pageNum,
+        size: typeof meta.size === "number" ? meta.size : obj.content.length,
+        totalElements: meta.totalElements,
+        totalPages,
+        first: pageNum <= 0,
+        last: totalPages === 0 || pageNum >= totalPages - 1,
+      };
+    }
+  }
+  return payload;
 }
 
 export const apiClient = {

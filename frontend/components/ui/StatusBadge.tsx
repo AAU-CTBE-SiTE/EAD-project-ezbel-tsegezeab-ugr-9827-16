@@ -61,6 +61,7 @@ const ROOM_STATUS_TONES: Record<RoomStatus, BadgeTone> = {
   AVAILABLE: "green",
   OCCUPIED: "blue",
   MAINTENANCE: "amber",
+  INACTIVE: "neutral",
 };
 
 export function RoomStatusBadge({

@@ -9,6 +9,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Tags,
 } from "lucide-react";
 import {
   Button,
@@ -32,6 +33,7 @@ import type {
 } from "@/types";
 import { RoomDetailModal } from "./RoomDetailModal";
 import { RoomFormModal } from "./RoomFormModal";
+import { RoomTypesModal } from "./RoomTypesModal";
 import { RoomsGrid } from "./RoomsGrid";
 import { RoomsTable } from "./RoomsTable";
 
@@ -48,6 +50,7 @@ const STATUS_FILTER_OPTIONS = [
   { label: ROOM_STATUS_LABELS.AVAILABLE, value: "AVAILABLE" },
   { label: ROOM_STATUS_LABELS.OCCUPIED, value: "OCCUPIED" },
   { label: ROOM_STATUS_LABELS.MAINTENANCE, value: "MAINTENANCE" },
+  { label: ROOM_STATUS_LABELS.INACTIVE, value: "INACTIVE" },
 ] as const;
 
 const PAGE_SIZE = 9;
@@ -77,6 +80,7 @@ export function RoomManagement() {
 
   // Modals & confirmation states
   const [formOpen, setFormOpen] = useState(false);
+  const [typesOpen, setTypesOpen] = useState(false);
   const [editingRoom, setEditingRoom] = useState<RoomDto | null>(null);
   const [detailRoom, setDetailRoom] = useState<RoomDto | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RoomDto | null>(null);
@@ -320,13 +324,21 @@ export function RoomManagement() {
         </div>
 
         {canManage ? (
-          <Button
-            onClick={handleOpenCreate}
-            leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-            className="self-start sm:self-auto"
-          >
-            Add room
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <Button
+              variant="secondary"
+              onClick={() => setTypesOpen(true)}
+              leftIcon={<Tags className="h-4 w-4" aria-hidden="true" />}
+            >
+              Room types
+            </Button>
+            <Button
+              onClick={handleOpenCreate}
+              leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+            >
+              Add room
+            </Button>
+          </div>
         ) : null}
       </div>
 
@@ -565,6 +577,15 @@ export function RoomManagement() {
             setEditingRoom(null);
           }}
           onSaved={handleRoomSaved}
+        />
+      ) : null}
+
+      {/* Room Types Modal (ADMIN only) */}
+      {typesOpen && canManage ? (
+        <RoomTypesModal
+          open={typesOpen}
+          onClose={() => setTypesOpen(false)}
+          onChanged={triggerReload}
         />
       ) : null}
 

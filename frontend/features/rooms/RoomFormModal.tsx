@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   Button,
   ErrorMessage,
@@ -10,13 +10,14 @@ import {
   Textarea,
 } from "@/components/ui";
 import { pickFieldErrors } from "@/lib/auth";
-import { ROOM_CATEGORY_LABELS, ROOM_STATUS_LABELS } from "@/lib/constants";
-import { ApiError, roomService } from "@/services";
+import { ROOM_STATUS_LABELS } from "@/lib/constants";
+import { formatCurrency } from "@/lib/utils";
+import { ApiError, roomService, roomTypeService } from "@/services";
 import type {
   CreateRoomRequest,
-  RoomCategory,
   RoomDto,
   RoomStatus,
+  RoomTypeDto,
   UpdateRoomRequest,
 } from "@/types";
 
@@ -27,27 +28,19 @@ export interface RoomFormModalProps {
   onSaved: (savedRoom: RoomDto, mode: "create" | "edit") => void;
 }
 
-const CATEGORY_OPTIONS = [
-  { label: ROOM_CATEGORY_LABELS.SINGLE, value: "SINGLE" },
-  { label: ROOM_CATEGORY_LABELS.DOUBLE, value: "DOUBLE" },
-  { label: ROOM_CATEGORY_LABELS.DELUXE, value: "DELUXE" },
-  { label: ROOM_CATEGORY_LABELS.SUITE, value: "SUITE" },
-] as const;
-
 const STATUS_OPTIONS = [
   { label: ROOM_STATUS_LABELS.AVAILABLE, value: "AVAILABLE" },
   { label: ROOM_STATUS_LABELS.OCCUPIED, value: "OCCUPIED" },
   { label: ROOM_STATUS_LABELS.MAINTENANCE, value: "MAINTENANCE" },
+  { label: ROOM_STATUS_LABELS.INACTIVE, value: "INACTIVE" },
 ] as const;
 
 const ALLOWED_FIELD_KEYS = [
   "roomNumber",
   "name",
-  "category",
+  "roomTypeId",
   "status",
-  "pricePerNight",
   "floor",
-  "capacity",
   "sizeSqm",
   "description",
   "amenities",
@@ -75,33 +68,58 @@ export function RoomFormModal({
 }: RoomFormModalProps) {
   const isEdit = Boolean(room);
 
+  const [roomTypes, setRoomTypes] = useState<RoomTypeDto[]>([]);
+  const [typesLoading, setTypesLoading] = useState(true);
+  const [typesError, setTypesError] = useState<string | null>(null);
+
   const [roomNumber, setRoomNumber] = useState(room?.roomNumber ?? "");
   const [name, setName] = useState(room?.name ?? "");
-  const [category, setCategory] = useState<RoomCategory>(
-    room?.category ?? "DELUXE"
+  const [roomTypeId, setRoomTypeId] = useState(
+    room?.roomTypeId !== undefined ? String(room.roomTypeId) : ""
   );
-  const [status, setStatus] = useState<RoomStatus>(
-    room?.status ?? "AVAILABLE"
-  );
-  const [pricePerNight, setPricePerNight] = useState(
-    room ? String(room.pricePerNight) : ""
-  );
-  const [floor, setFloor] = useState(room ? String(room.floor) : "1");
-  const [capacity, setCapacity] = useState(room ? String(room.capacity) : "2");
+  const [status, setStatus] = useState<RoomStatus>(room?.status ?? "AVAILABLE");
+  const [floor, setFloor] = useState(room ? String(room.floor ?? 1) : "1");
   const [sizeSqm, setSizeSqm] = useState(
-    room?.sizeSqm !== undefined ? String(room.sizeSqm) : ""
+    room?.sizeSqm !== undefined && room.sizeSqm !== null ? String(room.sizeSqm) : ""
   );
   const [description, setDescription] = useState(room?.description ?? "");
   const [amenitiesInput, setAmenitiesInput] = useState(
-    room?.amenities.join(", ") ?? ""
+    room?.amenities?.join(", ") ?? ""
   );
   const [imageUrlsInput, setImageUrlsInput] = useState(
-    room?.imageUrls.join("\n") ?? ""
+    room?.imageUrls?.join("\n") ?? ""
   );
 
   const [errors, setErrors] = useState<RoomFormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let ignore = false;
+
+    roomTypeService
+      .list()
+      .then((list) => {
+        if (ignore) return;
+        setRoomTypes(list);
+        setTypesError(null);
+      })
+      .catch((err) => {
+        if (ignore) return;
+        setTypesError(
+          err instanceof ApiError ? err.message : "Unable to load room types."
+        );
+      })
+      .finally(() => {
+        if (ignore) return;
+        setTypesLoading(false);
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [open]);
 
   const clearFieldError = (field: RoomFieldKey) => {
     setErrors((prev) => {
@@ -112,104 +130,73 @@ export function RoomFormModal({
     });
   };
 
-  const validate = (): {
-    formErrors: RoomFormErrors;
-    parsedAmenities: string[];
-    parsedImageUrls: string[];
-  } => {
-    const formErrors: RoomFormErrors = {};
+  const selectedType = roomTypes.find((t) => String(t.id) === roomTypeId) ?? null;
 
+  const validate = () => {
+    const formErrors: RoomFormErrors = {};
     if (!roomNumber.trim()) {
       formErrors.roomNumber = "Room number is required.";
     }
-    if (name.trim().length < 2) {
-      formErrors.name = "Please provide a room name (at least 2 characters).";
+    const parsedTypeId = Number(roomTypeId);
+    if (!roomTypeId || !Number.isInteger(parsedTypeId) || parsedTypeId <= 0) {
+      formErrors.roomTypeId = "Please select a room type.";
     }
-
-    const parsedPrice = Number(pricePerNight);
-    if (!pricePerNight.trim() || !Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-      formErrors.pricePerNight = "Enter a valid nightly rate greater than 0.";
+    if (floor.trim()) {
+      const parsedFloor = Number(floor);
+      if (!Number.isInteger(parsedFloor) || parsedFloor < 0) {
+        formErrors.floor = "Floor must be a whole number (0 or higher).";
+      }
     }
-
-    const parsedFloor = Number(floor);
-    if (!floor.trim() || !Number.isInteger(parsedFloor) || parsedFloor < 0) {
-      formErrors.floor = "Floor must be a whole number (0 or higher).";
-    }
-
-    const parsedCapacity = Number(capacity);
-    if (
-      !capacity.trim() ||
-      !Number.isInteger(parsedCapacity) ||
-      parsedCapacity < 1
-    ) {
-      formErrors.capacity = "Capacity must be at least 1 guest.";
-    }
-
     if (sizeSqm.trim()) {
       const parsedSize = Number(sizeSqm);
       if (!Number.isFinite(parsedSize) || parsedSize <= 0) {
         formErrors.sizeSqm = "Area must be greater than 0 m².";
       }
     }
-
-    if (description.trim().length < 10) {
-      formErrors.description =
-        "Description should be at least 10 characters.";
-    }
-
     const parsedAmenities = amenitiesInput
       .split(",")
       .map((item) => item.trim())
       .filter(Boolean);
-
     const parsedImageUrls = imageUrlsInput
       .split(/\r?\n/)
       .map((item) => item.trim())
       .filter(Boolean);
-
     const invalidUrl = parsedImageUrls.find((url) => !isSafeImageUrl(url));
     if (invalidUrl) {
       formErrors.imageUrls =
         "Image URLs must start with https://, http://, or a relative / path.";
     }
-
-    return { formErrors, parsedAmenities, parsedImageUrls };
+    return { formErrors, parsedAmenities, parsedImageUrls, parsedTypeId };
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitError(null);
 
-    const { formErrors, parsedAmenities, parsedImageUrls } = validate();
+    const { formErrors, parsedAmenities, parsedImageUrls, parsedTypeId } = validate();
     setErrors(formErrors);
-    if (Object.keys(formErrors).length > 0) {
-      return;
-    }
+    if (Object.keys(formErrors).length > 0) return;
 
     setIsSubmitting(true);
     try {
-      const basePayload: CreateRoomRequest = {
+      const payload: CreateRoomRequest = {
         roomNumber: roomNumber.trim(),
-        name: name.trim(),
-        category,
-        pricePerNight: Number(pricePerNight),
-        floor: Number(floor),
-        capacity: Number(capacity),
+        name: name.trim() || undefined,
+        roomTypeId: parsedTypeId,
+        floor: floor.trim() ? Number(floor) : undefined,
         sizeSqm: sizeSqm.trim() ? Number(sizeSqm) : undefined,
-        description: description.trim(),
+        description: description.trim() || undefined,
+        status,
         amenities: parsedAmenities,
-        imageUrls: parsedImageUrls.length > 0 ? parsedImageUrls : undefined,
+        imageUrls: parsedImageUrls,
       };
 
       if (isEdit && room) {
-        const updatePayload: UpdateRoomRequest = {
-          ...basePayload,
-          status,
-        };
+        const updatePayload: UpdateRoomRequest = payload;
         const saved = await roomService.update(room.id, updatePayload);
         onSaved(saved, "edit");
       } else {
-        const saved = await roomService.create(basePayload);
+        const saved = await roomService.create(payload);
         onSaved(saved, "create");
       }
     } catch (err) {
@@ -229,6 +216,13 @@ export function RoomFormModal({
     }
   };
 
+  const typeOptions = roomTypes.map((rt) => ({
+    label: `${rt.name} (${formatCurrency(rt.basePrice)}/night · ${rt.maxOccupancy} ${
+      rt.maxOccupancy === 1 ? "guest" : "guests"
+    })`,
+    value: String(rt.id),
+  }));
+
   return (
     <Modal
       open={open}
@@ -236,8 +230,8 @@ export function RoomFormModal({
       title={isEdit ? `Edit Room ${room?.roomNumber ?? ""}` : "Add a room"}
       description={
         isEdit
-          ? "Update room specifications, nightly rate, amenities, or availability status."
-          : "Register a new room with the StayEase Hotel Service."
+          ? "Update room specifications, room type, amenities, or status."
+          : "Register a new room linked to a room type in the Hotel Service."
       }
       size="lg"
       closeOnBackdrop={!isSubmitting}
@@ -280,8 +274,7 @@ export function RoomFormModal({
           />
           <Input
             label="Room name"
-            required
-            placeholder="e.g. Garden Deluxe King"
+            placeholder="e.g. Garden Deluxe King (optional)"
             value={name}
             error={errors.name}
             onChange={(e) => {
@@ -291,52 +284,50 @@ export function RoomFormModal({
           />
         </div>
 
-        <div className={`grid gap-4 ${isEdit ? "sm:grid-cols-2" : ""}`}>
+        {typesError ? (
+          <ErrorMessage title="Room types unavailable" message={typesError} />
+        ) : (
           <Select
-            label="Category"
+            label="Room type / category"
             required
-            value={category}
-            options={CATEGORY_OPTIONS}
-            error={errors.category}
+            value={roomTypeId}
+            disabled={typesLoading}
+            placeholder={
+              typesLoading
+                ? "Loading room types..."
+                : roomTypes.length === 0
+                  ? "No room types exist yet"
+                  : "Select a room type"
+            }
+            options={typeOptions}
+            error={errors.roomTypeId}
+            hint={
+              selectedType
+                ? `Base price: ${formatCurrency(selectedType.basePrice)}/night · Max occupancy: ${selectedType.maxOccupancy}`
+                : "Pricing and guest capacity are inherited from the selected room type."
+            }
             onChange={(e) => {
-              setCategory(e.target.value as RoomCategory);
-              clearFieldError("category");
+              setRoomTypeId(e.target.value);
+              clearFieldError("roomTypeId");
             }}
           />
-          {isEdit ? (
-            <Select
-              label="Status"
-              required
-              value={status}
-              options={STATUS_OPTIONS}
-              error={errors.status}
-              onChange={(e) => {
-                setStatus(e.target.value as RoomStatus);
-                clearFieldError("status");
-              }}
-            />
-          ) : null}
-        </div>
+        )}
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Input
-            label="Price per night"
-            type="number"
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Select
+            label="Status"
             required
-            min={0.01}
-            step="0.01"
-            placeholder="240"
-            value={pricePerNight}
-            error={errors.pricePerNight}
+            value={status}
+            options={STATUS_OPTIONS}
+            error={errors.status}
             onChange={(e) => {
-              setPricePerNight(e.target.value);
-              clearFieldError("pricePerNight");
+              setStatus(e.target.value as RoomStatus);
+              clearFieldError("status");
             }}
           />
           <Input
             label="Floor"
             type="number"
-            required
             min={0}
             step="1"
             value={floor}
@@ -344,19 +335,6 @@ export function RoomFormModal({
             onChange={(e) => {
               setFloor(e.target.value);
               clearFieldError("floor");
-            }}
-          />
-          <Input
-            label="Capacity (guests)"
-            type="number"
-            required
-            min={1}
-            step="1"
-            value={capacity}
-            error={errors.capacity}
-            onChange={(e) => {
-              setCapacity(e.target.value);
-              clearFieldError("capacity");
             }}
           />
           <Input
@@ -376,7 +354,6 @@ export function RoomFormModal({
 
         <Textarea
           label="Description"
-          required
           rows={3}
           placeholder="Describe room layout, natural light, bedding, and view..."
           value={description}

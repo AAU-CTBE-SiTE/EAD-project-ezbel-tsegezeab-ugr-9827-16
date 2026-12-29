@@ -497,6 +497,11 @@ export function ReservationManagement() {
         )}
         onClose={() => setDetailReservation(null)}
         onRequestTransition={handleRequestTransition}
+        onUpdated={(updated) => {
+          setFeedback(`Reservation ${updated.reservationCode} updated.`);
+          setDetailReservation(updated);
+          triggerReload();
+        }}
       />
 
       {/* Lifecycle Transition Confirmation Dialog */}

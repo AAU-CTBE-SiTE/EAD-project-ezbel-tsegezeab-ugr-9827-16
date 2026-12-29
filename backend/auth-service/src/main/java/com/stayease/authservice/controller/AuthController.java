@@ -2,14 +2,17 @@ package com.stayease.authservice.controller;
 
 import com.stayease.authservice.dto.*;
 import com.stayease.authservice.service.AuthService;
-import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.Duration;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -29,7 +32,6 @@ public class AuthController {
             HttpServletResponse response
     ) {
         AuthService.LoginResult result = authService.register(request);
-
         addAuthCookie(response, result.token());
 
         return ResponseEntity
@@ -43,7 +45,6 @@ public class AuthController {
             HttpServletResponse response
     ) {
         AuthService.LoginResult result = authService.login(request);
-
         addAuthCookie(response, result.token());
 
         return ResponseEntity.ok(new AuthResponse(result.user()));
@@ -51,9 +52,7 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletResponse response) {
-
         clearAuthCookie(response);
-
         return ResponseEntity.noContent().build();
     }
 
@@ -82,33 +81,28 @@ public class AuthController {
             @Valid @RequestBody ChangePasswordRequest request
     ) {
         authService.changePassword(userDetails, request);
-
         return ResponseEntity.noContent().build();
     }
 
-    private void addAuthCookie(
-            HttpServletResponse response,
-            String token
-    ) {
-        Cookie cookie = new Cookie(COOKIE_NAME, token);
-
-        cookie.setHttpOnly(true);
-        cookie.setSecure(false);
-        cookie.setPath("/");
-        cookie.setMaxAge(24 * 60 * 60);
-
-        response.addCookie(cookie);
+    private void addAuthCookie(HttpServletResponse response, String token) {
+        ResponseCookie cookie = ResponseCookie.from(COOKIE_NAME, token)
+                .httpOnly(true)
+                .secure(false) // Set true behind HTTPS in production
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(Duration.ofHours(24))
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
     private void clearAuthCookie(HttpServletResponse response) {
-
-        Cookie cookie = new Cookie(COOKIE_NAME, "");
-
-        cookie.setHttpOnly(true);
-        cookie.setSecure(false);
-        cookie.setPath("/");
-        cookie.setMaxAge(0);
-
-        response.addCookie(cookie);
+        ResponseCookie cookie = ResponseCookie.from(COOKIE_NAME, "")
+                .httpOnly(true)
+                .secure(false)
+                .sameSite("Lax")
+                .path("/")
+                .maxAge(Duration.ZERO)
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 }

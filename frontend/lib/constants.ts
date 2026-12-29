@@ -35,11 +35,13 @@ export const API_PATHS = {
   staff: "/api/v1/staff",
   // Hotel Service (via API Gateway)
   rooms: "/api/v1/rooms",
+  roomTypes: "/api/v1/room-types",
   settingsProperty: "/api/v1/settings/property",
   settingsPreferences: "/api/v1/settings/preferences",
   // Reservation Service (via API Gateway)
   reservations: "/api/v1/reservations",
   myReservations: "/api/v1/reservations/me",
+  unavailableRooms: "/api/v1/reservations/unavailable-rooms",
   guests: "/api/v1/guests",
   reportsDashboard: "/api/v1/reports/dashboard",
   reportsAnalytics: "/api/v1/reports/analytics",
@@ -58,6 +60,7 @@ export const ROOM_STATUS_LABELS: Record<RoomStatus, string> = {
   AVAILABLE: "Available",
   OCCUPIED: "Occupied",
   MAINTENANCE: "Maintenance",
+  INACTIVE: "Inactive",
 };
 
 export const RESERVATION_STATUS_LABELS: Record<ReservationStatus, string> = {

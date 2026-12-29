@@ -176,7 +176,7 @@ export function RoomDetailView({ roomId }: RoomDetailViewProps) {
     setBookingSubmitting(true);
     try {
       const created = await reservationService.create({
-        roomId: room.id,
+        roomId: String(room.id),
         checkInDate,
         checkOutDate,
         numberOfGuests: parsedGuests,

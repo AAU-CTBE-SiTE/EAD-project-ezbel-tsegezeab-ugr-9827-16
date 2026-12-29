@@ -6,6 +6,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -21,7 +22,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleNotFound(
             ResourceNotFoundException exception,
             HttpServletRequest request) {
-
         return buildResponse(
                 HttpStatus.NOT_FOUND,
                 exception.getMessage(),
@@ -34,7 +34,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleDuplicate(
             DuplicateResourceException exception,
             HttpServletRequest request) {
-
         return buildResponse(
                 HttpStatus.CONFLICT,
                 exception.getMessage(),
@@ -47,10 +46,33 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleIllegalState(
             IllegalStateException exception,
             HttpServletRequest request) {
-
         return buildResponse(
                 HttpStatus.CONFLICT,
                 exception.getMessage(),
+                request.getRequestURI(),
+                Map.of()
+        );
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiErrorResponse> handleBadArgument(
+            IllegalArgumentException exception,
+            HttpServletRequest request) {
+        return buildResponse(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage(),
+                request.getRequestURI(),
+                Map.of()
+        );
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccessDenied(
+            AccessDeniedException exception,
+            HttpServletRequest request) {
+        return buildResponse(
+                HttpStatus.FORBIDDEN,
+                "You do not have permission to perform this action.",
                 request.getRequestURI(),
                 Map.of()
         );
@@ -60,13 +82,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleValidation(
             MethodArgumentNotValidException exception,
             HttpServletRequest request) {
-
         Map<String, String> errors = exception.getBindingResult()
                 .getFieldErrors()
                 .stream()
                 .collect(Collectors.toMap(
                         error -> error.getField(),
-                        error -> error.getDefaultMessage(),
+                        error -> error.getDefaultMessage() != null ? error.getDefaultMessage() : "Invalid value",
                         (first, second) -> first
                 ));
 
@@ -82,7 +103,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleInvalidRequest(
             HttpMessageNotReadableException exception,
             HttpServletRequest request) {
-
         return buildResponse(
                 HttpStatus.BAD_REQUEST,
                 "Invalid request body or parameter value",
@@ -95,7 +115,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleDatabaseConflict(
             DataIntegrityViolationException exception,
             HttpServletRequest request) {
-
         return buildResponse(
                 HttpStatus.CONFLICT,
                 "The operation violates a database constraint",
@@ -108,17 +127,15 @@ public class GlobalExceptionHandler {
             HttpStatus status,
             String message,
             String path,
-            Map<String, String> validationErrors) {
-
+            Map<String, String> fieldErrors) {
         ApiErrorResponse response = new ApiErrorResponse(
                 LocalDateTime.now(),
                 status.value(),
                 status.getReasonPhrase(),
                 message,
                 path,
-                validationErrors
+                fieldErrors
         );
-
         return ResponseEntity.status(status).body(response);
     }
 }

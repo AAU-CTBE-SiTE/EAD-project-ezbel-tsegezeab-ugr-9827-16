@@ -3,6 +3,7 @@ package com.stayease.authservice.service;
 import com.stayease.authservice.dto.*;
 import com.stayease.authservice.entity.User;
 import com.stayease.authservice.entity.UserRole;
+import com.stayease.authservice.exception.DuplicateResourceException;
 import com.stayease.authservice.repository.UserRepository;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -10,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Locale;
 
 @Service
@@ -31,17 +33,16 @@ public class AuthService {
 
     @Transactional
     public LoginResult register(RegisterRequest request) {
-
         String email = request.email().trim().toLowerCase(Locale.ROOT);
 
         if (userRepository.existsByEmail(email)) {
-            throw new IllegalArgumentException("Email is already registered.");
+            throw new DuplicateResourceException("Email is already registered.");
         }
 
         User user = new User();
         user.setFullName(request.fullName().trim());
         user.setEmail(email);
-        user.setPhone(request.phone());
+        user.setPhone(request.phone() != null ? request.phone().trim() : null);
         user.setPassword(passwordEncoder.encode(request.password()));
         user.setRole(UserRole.CUSTOMER);
         user.setActive(true);
@@ -54,9 +55,8 @@ public class AuthService {
         );
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public LoginResult login(LoginRequest request) {
-
         String email = request.email().trim().toLowerCase(Locale.ROOT);
 
         User user = userRepository.findByEmail(email)
@@ -72,17 +72,18 @@ public class AuthService {
             throw new BadCredentialsException("Invalid email or password.");
         }
 
+        user.setLastLoginAt(LocalDateTime.now());
+        User updated = userRepository.save(user);
+
         return new LoginResult(
-                toUserResponse(user),
-                jwtService.generateToken(user)
+                toUserResponse(updated),
+                jwtService.generateToken(updated)
         );
     }
 
     @Transactional(readOnly = true)
     public UserResponse getCurrentUser(UserDetails userDetails) {
-
         User user = findUserByEmail(userDetails.getUsername());
-
         return toUserResponse(user);
     }
 
@@ -92,10 +93,8 @@ public class AuthService {
             UpdateProfileRequest request
     ) {
         User user = findUserByEmail(userDetails.getUsername());
-
         user.setFullName(request.fullName().trim());
-        user.setPhone(request.phone());
-
+        user.setPhone(request.phone() != null ? request.phone().trim() : null);
         return toUserResponse(userRepository.save(user));
     }
 

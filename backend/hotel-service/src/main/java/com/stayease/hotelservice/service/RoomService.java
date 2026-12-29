@@ -7,10 +7,16 @@ import com.stayease.hotelservice.exception.DuplicateResourceException;
 import com.stayease.hotelservice.exception.ResourceNotFoundException;
 import com.stayease.hotelservice.repository.RoomRepository;
 import com.stayease.hotelservice.repository.RoomTypeRepository;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Service
 @Transactional
@@ -27,7 +33,6 @@ public class RoomService {
     }
 
     public Room createRoom(Room room, Long roomTypeId) {
-
         if (roomRepository.existsByRoomNumberIgnoreCase(room.getRoomNumber())) {
             throw new DuplicateResourceException(
                     "Room number already exists: " + room.getRoomNumber()
@@ -40,6 +45,12 @@ public class RoomService {
                 ));
 
         room.setRoomType(roomType);
+        if (room.getName() == null || room.getName().isBlank()) {
+            room.setName("Room " + room.getRoomNumber().trim());
+        }
+        if (room.getStatus() == null) {
+            room.setStatus(RoomStatus.AVAILABLE);
+        }
 
         return roomRepository.save(room);
     }
@@ -58,63 +69,74 @@ public class RoomService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Room> getRoomsByStatus(
-            RoomStatus status, Pageable pageable) {
-        return roomRepository.findByStatus(status, pageable);
-    }
-
-    @Transactional(readOnly = true)
-    public Page<Room> getRoomsByRoomType(
-            Long roomTypeId, Pageable pageable) {
-
-        if (!roomTypeRepository.existsById(roomTypeId)) {
-            throw new ResourceNotFoundException(
-                    "Room type not found with ID: " + roomTypeId
-            );
-        }
-
-        return roomRepository.findByRoomTypeId(roomTypeId, pageable);
-    }
-
-    @Transactional(readOnly = true)
     public Page<Room> filterRooms(
+            String search,
             RoomStatus status,
             Long roomTypeId,
-            Pageable pageable) {
-
+            String category,
+            Integer capacity,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            Pageable pageable
+    ) {
         if (roomTypeId != null && !roomTypeRepository.existsById(roomTypeId)) {
             throw new ResourceNotFoundException(
                     "Room type not found with ID: " + roomTypeId
             );
         }
 
-        if (status != null && roomTypeId != null) {
-            return roomRepository.findByStatusAndRoomTypeId(
-                    status, roomTypeId, pageable
-            );
-        }
+        Specification<Room> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
 
-        if (status != null) {
-            return roomRepository.findByStatus(status, pageable);
-        }
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (roomTypeId != null) {
+                predicates.add(cb.equal(root.get("roomType").get("id"), roomTypeId));
+            }
+            if (category != null && !category.isBlank()) {
+                String pattern = "%" + category.trim().toLowerCase() + "%";
+                predicates.add(cb.like(cb.lower(root.get("roomType").get("name")), pattern));
+            }
+            if (capacity != null && capacity > 0) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("roomType").get("maxOccupancy"), capacity
+                ));
+            }
+            if (minPrice != null) {
+                predicates.add(cb.greaterThanOrEqualTo(
+                        root.get("roomType").get("basePrice"), minPrice
+                ));
+            }
+            if (maxPrice != null) {
+                predicates.add(cb.lessThanOrEqualTo(
+                        root.get("roomType").get("basePrice"), maxPrice
+                ));
+            }
+            if (search != null && !search.isBlank()) {
+                String pattern = "%" + search.trim().toLowerCase() + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("roomNumber")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("name"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("description"), "")), pattern),
+                        cb.like(cb.lower(root.get("roomType").get("name")), pattern)
+                ));
+            }
 
-        if (roomTypeId != null) {
-            return roomRepository.findByRoomTypeId(roomTypeId, pageable);
-        }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
 
-        return roomRepository.findAll(pageable);
+        return roomRepository.findAll(spec, pageable);
     }
 
     public Room updateRoom(Long id, Room updatedRoom, Long roomTypeId) {
-
         Room existingRoom = getRoomById(id);
 
         roomRepository.findByRoomNumberIgnoreCase(updatedRoom.getRoomNumber())
                 .filter(room -> !room.getId().equals(id))
                 .ifPresent(room -> {
                     throw new DuplicateResourceException(
-                            "Room number already exists: " +
-                                    updatedRoom.getRoomNumber()
+                            "Room number already exists: " + updatedRoom.getRoomNumber()
                     );
                 });
 
@@ -123,19 +145,32 @@ public class RoomService {
                         "Room type not found with ID: " + roomTypeId
                 ));
 
-        existingRoom.setRoomNumber(updatedRoom.getRoomNumber());
+        existingRoom.setRoomNumber(updatedRoom.getRoomNumber().trim());
+        existingRoom.setName(
+                updatedRoom.getName() != null && !updatedRoom.getName().isBlank()
+                        ? updatedRoom.getName().trim()
+                        : "Room " + updatedRoom.getRoomNumber().trim()
+        );
         existingRoom.setFloor(updatedRoom.getFloor());
+        existingRoom.setSizeSqm(updatedRoom.getSizeSqm());
         existingRoom.setDescription(updatedRoom.getDescription());
         existingRoom.setRoomType(roomType);
+        if (updatedRoom.getStatus() != null) {
+            existingRoom.setStatus(updatedRoom.getStatus());
+        }
+        if (updatedRoom.getAmenities() != null) {
+            existingRoom.setAmenities(updatedRoom.getAmenities());
+        }
+        if (updatedRoom.getImageUrls() != null) {
+            existingRoom.setImageUrls(updatedRoom.getImageUrls());
+        }
 
         return roomRepository.save(existingRoom);
     }
 
     public Room updateRoomStatus(Long id, RoomStatus status) {
-
         Room room = getRoomById(id);
         room.setStatus(status);
-
         return roomRepository.save(room);
     }
 

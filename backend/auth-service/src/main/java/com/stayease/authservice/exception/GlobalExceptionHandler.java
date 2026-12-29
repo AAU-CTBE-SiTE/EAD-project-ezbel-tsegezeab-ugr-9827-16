@@ -2,6 +2,7 @@ package com.stayease.authservice.exception;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -21,7 +22,55 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.UNAUTHORIZED,
                 "Unauthorized",
-                "Invalid email or password.",
+                exception.getMessage() != null ? exception.getMessage() : "Invalid email or password.",
+                null
+        );
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleAccessDenied(
+            AccessDeniedException exception
+    ) {
+        return buildResponse(
+                HttpStatus.FORBIDDEN,
+                "Forbidden",
+                "You do not have permission to perform this action.",
+                null
+        );
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleNotFound(
+            ResourceNotFoundException exception
+    ) {
+        return buildResponse(
+                HttpStatus.NOT_FOUND,
+                "Not Found",
+                exception.getMessage(),
+                null
+        );
+    }
+
+    @ExceptionHandler(DuplicateResourceException.class)
+    public ResponseEntity<Map<String, Object>> handleDuplicate(
+            DuplicateResourceException exception
+    ) {
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "Conflict",
+                exception.getMessage(),
+                null
+        );
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalState(
+            IllegalStateException exception
+    ) {
+        return buildResponse(
+                HttpStatus.CONFLICT,
+                "Conflict",
+                exception.getMessage(),
                 null
         );
     }
@@ -30,10 +79,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleIllegalArgument(
             IllegalArgumentException exception
     ) {
+        String message = exception.getMessage() != null ? exception.getMessage() : "Invalid request.";
+        HttpStatus status = message.toLowerCase().contains("already registered")
+                ? HttpStatus.CONFLICT
+                : HttpStatus.BAD_REQUEST;
         return buildResponse(
-                HttpStatus.CONFLICT,
-                "Conflict",
-                exception.getMessage(),
+                status,
+                status.getReasonPhrase(),
+                message,
                 null
         );
     }

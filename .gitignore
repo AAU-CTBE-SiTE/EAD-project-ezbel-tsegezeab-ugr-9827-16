@@ -10,8 +10,12 @@
 
 # Environment files
 .env
-.env*.local
+.env.*
 !.env.example
+!**/.env.example
+
+# Backend build outputs
+backend/**/target/
 
 # Debug & logs
 npm-debug.log*

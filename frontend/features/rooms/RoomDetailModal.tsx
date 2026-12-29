@@ -28,6 +28,7 @@ const STATUS_OPTIONS = [
   { label: ROOM_STATUS_LABELS.AVAILABLE, value: "AVAILABLE" },
   { label: ROOM_STATUS_LABELS.OCCUPIED, value: "OCCUPIED" },
   { label: ROOM_STATUS_LABELS.MAINTENANCE, value: "MAINTENANCE" },
+  { label: ROOM_STATUS_LABELS.INACTIVE, value: "INACTIVE" },
 ] as const;
 
 export function RoomDetailModal({

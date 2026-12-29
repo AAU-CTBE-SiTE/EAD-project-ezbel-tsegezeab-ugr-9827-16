@@ -31,6 +31,15 @@ public class User {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(length = 100)
+    private String department;
+
+    @Column(length = 100)
+    private String jobTitle;
+
+    @Column
+    private LocalDateTime lastLoginAt;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -102,6 +111,30 @@ public class User {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public String getDepartment() {
+        return department;
+    }
+
+    public void setDepartment(String department) {
+        this.department = department;
+    }
+
+    public String getJobTitle() {
+        return jobTitle;
+    }
+
+    public void setJobTitle(String jobTitle) {
+        this.jobTitle = jobTitle;
+    }
+
+    public LocalDateTime getLastLoginAt() {
+        return lastLoginAt;
+    }
+
+    public void setLastLoginAt(LocalDateTime lastLoginAt) {
+        this.lastLoginAt = lastLoginAt;
     }
 
     public LocalDateTime getCreatedAt() {

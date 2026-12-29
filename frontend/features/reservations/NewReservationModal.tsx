@@ -125,21 +125,28 @@ export function NewReservationModal({
     let ignore = false;
     const parsedCapacity = Number(numberOfGuests);
 
-    roomService
-      .list({
-        page: 0,
-        size: 50,
-        status: "AVAILABLE",
-        capacity:
-          Number.isFinite(parsedCapacity) && parsedCapacity > 0
-            ? parsedCapacity
-            : undefined,
-        checkInDate: hasValidRange ? checkInDate : undefined,
-        checkOutDate: hasValidRange ? checkOutDate : undefined,
-      })
-      .then((response) => {
+    const roomsPromise = roomService.list({
+      page: 0,
+      size: 50,
+      status: "AVAILABLE",
+      capacity:
+        Number.isFinite(parsedCapacity) && parsedCapacity > 0
+          ? parsedCapacity
+          : undefined,
+    });
+    const unavailablePromise = hasValidRange
+      ? reservationService
+          .getUnavailableRoomIds(checkInDate, checkOutDate)
+          .catch(() => [] as number[])
+      : Promise.resolve([] as number[]);
+
+    Promise.all([roomsPromise, unavailablePromise])
+      .then(([response, unavailableIds]) => {
         if (ignore) return;
-        setAvailableRooms(response.content);
+        const blocked = new Set(unavailableIds.map((id) => String(id)));
+        setAvailableRooms(
+          response.content.filter((room) => !blocked.has(String(room.id)))
+        );
         setRoomsError(null);
       })
       .catch((err) => {

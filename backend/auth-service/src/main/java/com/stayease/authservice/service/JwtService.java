@@ -12,6 +12,7 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 
 @Service
 public class JwtService {
@@ -32,7 +33,6 @@ public class JwtService {
         this.secretKey = Keys.hmacShaKeyFor(
                 secret.getBytes(StandardCharsets.UTF_8)
         );
-
         this.expirationMs = expirationMs;
     }
 
@@ -42,7 +42,9 @@ public class JwtService {
 
         return Jwts.builder()
                 .subject(user.getEmail())
+                .claim("userId", user.getId().toString())
                 .claim("role", user.getRole().name())
+                .claim("fullName", user.getFullName())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiration))
                 .signWith(secretKey)
@@ -53,10 +55,14 @@ public class JwtService {
         return extractClaims(token).getSubject();
     }
 
+    public UUID extractUserId(String token) {
+        String userId = extractClaims(token).get("userId", String.class);
+        return UUID.fromString(userId);
+    }
+
     public boolean isTokenValid(String token, User user) {
         try {
             Claims claims = extractClaims(token);
-
             return claims.getSubject().equals(user.getEmail())
                     && claims.getExpiration().after(new Date());
         } catch (Exception exception) {
@@ -67,7 +73,6 @@ public class JwtService {
     public boolean isTokenValid(String token, UserDetails userDetails) {
         try {
             Claims claims = extractClaims(token);
-
             return claims.getSubject().equals(userDetails.getUsername())
                     && claims.getExpiration().after(new Date());
         } catch (Exception exception) {

@@ -1,6 +1,7 @@
 export * from "./api-client";
 export * from "./auth.service";
 export * from "./room.service";
+export * from "./room-type.service";
 export * from "./reservation.service";
 export * from "./guest.service";
 export * from "./staff.service";

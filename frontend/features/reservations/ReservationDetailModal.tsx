@@ -1,28 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   BedDouble,
   Calendar,
-  Info,
   Mail,
+  Pencil,
   User,
   Users,
 } from "lucide-react";
 import {
   Button,
   ErrorMessage,
+  Input,
   LoadingState,
   Modal,
   ReservationStatusBadge,
+  Select,
+  Textarea,
 } from "@/components/ui";
 import { ROOM_CATEGORY_LABELS } from "@/lib/constants";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { ApiError, reservationService } from "@/services";
+import { isNotPastDate, isValidDateRange } from "@/lib/validation";
+import { ApiError, reservationService, roomService } from "@/services";
 import {
   ALLOWED_RESERVATION_TRANSITIONS,
   type ReservationDto,
   type ReservationStatus,
+  type RoomDto,
 } from "@/types";
 
 export interface ReservationDetailModalProps {
@@ -34,6 +39,7 @@ export interface ReservationDetailModalProps {
     reservation: ReservationDto,
     nextStatus: ReservationStatus
   ) => void;
+  onUpdated?: (updated: ReservationDto) => void;
 }
 
 const ACTION_META: Record<
@@ -52,11 +58,22 @@ export function ReservationDetailModal({
   isUpdating,
   onClose,
   onRequestTransition,
+  onUpdated,
 }: ReservationDetailModalProps) {
   const [freshReservation, setFreshReservation] =
     useState<ReservationDto | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+
+  const [editing, setEditing] = useState(false);
+  const [rooms, setRooms] = useState<RoomDto[]>([]);
+  const [editRoomId, setEditRoomId] = useState("");
+  const [editCheckIn, setEditCheckIn] = useState("");
+  const [editCheckOut, setEditCheckOut] = useState("");
+  const [editGuests, setEditGuests] = useState("1");
+  const [editRequests, setEditRequests] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !reservation) {
@@ -71,6 +88,8 @@ export function ReservationDetailModal({
       setFreshReservation(reservation);
       setRefreshing(true);
       setRefreshError(null);
+      setEditing(false);
+      setSaveError(null);
     });
 
     reservationService
@@ -109,41 +128,206 @@ export function ReservationDetailModal({
 
   if (!current) return null;
 
+  const canEdit =
+    current.status === "PENDING" || current.status === "CONFIRMED";
+
+  const startEditing = () => {
+    setEditRoomId(String(current.roomId));
+    setEditCheckIn(current.checkInDate);
+    setEditCheckOut(current.checkOutDate);
+    setEditGuests(String(current.numberOfGuests));
+    setEditRequests(current.specialRequests ?? "");
+    setSaveError(null);
+    setEditing(true);
+
+    roomService
+      .list({ page: 0, size: 50 })
+      .then((res) => setRooms(res.content))
+      .catch(() => setRooms([]));
+  };
+
+  const handleSaveEdit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setSaveError(null);
+
+    if (!editCheckIn || !isNotPastDate(editCheckIn)) {
+      setSaveError("Check-in date cannot be in the past.");
+      return;
+    }
+    if (!isValidDateRange(editCheckIn, editCheckOut)) {
+      setSaveError("Check-out date must be after check-in date.");
+      return;
+    }
+    const parsedGuests = Number(editGuests);
+    if (!Number.isInteger(parsedGuests) || parsedGuests < 1) {
+      setSaveError("Number of guests must be at least 1.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const updated = await reservationService.update(current.id, {
+        roomId: editRoomId,
+        checkInDate: editCheckIn,
+        checkOutDate: editCheckOut,
+        numberOfGuests: parsedGuests,
+        specialRequests: editRequests.trim() || undefined,
+      });
+      setFreshReservation(updated);
+      setEditing(false);
+      onUpdated?.(updated);
+    } catch (err) {
+      setSaveError(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to update reservation right now."
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const allowedTransitions =
     ALLOWED_RESERVATION_TRANSITIONS[current.status] ?? [];
+
+  const roomOptions =
+    rooms.length > 0
+      ? rooms.map((r) => ({
+          label: `Room ${r.roomNumber} · ${ROOM_CATEGORY_LABELS[r.category]} (${formatCurrency(
+            r.pricePerNight,
+            r.currency
+          )}/night)`,
+          value: String(r.id),
+        }))
+      : [
+          {
+            label: `Room ${current.roomNumber} · ${current.roomName}`,
+            value: String(current.roomId),
+          },
+        ];
 
   return (
     <Modal
       open={open}
       onClose={onClose}
       title={current.reservationCode}
-      description={`Reservation details for ${current.guestName}`}
+      description={
+        editing
+          ? `Edit reservation for ${current.guestName}`
+          : `Reservation details for ${current.guestName}`
+      }
       size="lg"
       footer={
-        <div className="flex w-full flex-wrap items-center justify-between gap-3">
-          <Button variant="secondary" size="sm" onClick={onClose}>
-            Close
-          </Button>
-          <div className="flex flex-wrap items-center gap-2">
-            {allowedTransitions.map((nextStatus) => {
-              if (nextStatus === "PENDING") return null;
-              const meta = ACTION_META[nextStatus];
-              return (
-                <Button
-                  key={nextStatus}
-                  size="sm"
-                  variant={meta.variant}
-                  disabled={isUpdating}
-                  onClick={() => onRequestTransition(current, nextStatus)}
-                >
-                  {meta.label}
-                </Button>
-              );
-            })}
+        editing ? (
+          <div className="flex w-full items-center justify-end gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={saving}
+              onClick={() => setEditing(false)}
+            >
+              Cancel edit
+            </Button>
+            <Button
+              type="submit"
+              form="edit-reservation-form"
+              size="sm"
+              isLoading={saving}
+            >
+              Save changes
+            </Button>
           </div>
-        </div>
+        ) : (
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" size="sm" onClick={onClose}>
+                Close
+              </Button>
+              {canEdit ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={startEditing}
+                  leftIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+                >
+                  Edit details
+                </Button>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {allowedTransitions.map((nextStatus) => {
+                if (nextStatus === "PENDING") return null;
+                const meta = ACTION_META[nextStatus];
+                return (
+                  <Button
+                    key={nextStatus}
+                    size="sm"
+                    variant={meta.variant}
+                    disabled={isUpdating}
+                    onClick={() => onRequestTransition(current, nextStatus)}
+                  >
+                    {meta.label}
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+        )
       }
     >
+      {editing ? (
+        <form
+          id="edit-reservation-form"
+          onSubmit={(e) => void handleSaveEdit(e)}
+          noValidate
+          className="space-y-4"
+        >
+          {saveError ? (
+            <ErrorMessage title="Unable to save changes" message={saveError} />
+          ) : null}
+
+          <Select
+            label="Room"
+            required
+            value={editRoomId}
+            options={roomOptions}
+            onChange={(e) => setEditRoomId(e.target.value)}
+          />
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Input
+              label="Check-in"
+              type="date"
+              required
+              value={editCheckIn}
+              onChange={(e) => setEditCheckIn(e.target.value)}
+            />
+            <Input
+              label="Check-out"
+              type="date"
+              required
+              min={editCheckIn || undefined}
+              value={editCheckOut}
+              onChange={(e) => setEditCheckOut(e.target.value)}
+            />
+            <Input
+              label="Guests"
+              type="number"
+              required
+              min={1}
+              value={editGuests}
+              onChange={(e) => setEditGuests(e.target.value)}
+            />
+          </div>
+
+          <Textarea
+            label="Special requests"
+            rows={3}
+            value={editRequests}
+            onChange={(e) => setEditRequests(e.target.value)}
+          />
+        </form>
+      ) : (
       <div className="space-y-5">
         {refreshing ? (
           <LoadingState
@@ -290,21 +474,8 @@ export function ReservationDetailModal({
             </span>
           ) : null}
         </div>
-
-        {/* Pending edit contract notice */}
-        <div className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-muted/60 px-3.5 py-3 text-xs text-muted">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-          <p className="leading-relaxed">
-            Editing reservation dates, room assignment, guest count, or special
-            requests requires a backend update endpoint (
-            <code className="rounded bg-surface px-1 py-0.5 text-[11px]">
-              PUT /api/v1/reservations/&#123;id&#125;
-            </code>
-            ), which is not yet defined in the current API contract. Lifecycle
-            status transitions are enabled above.
-          </p>
-        </div>
       </div>
+      )}
     </Modal>
   );
 }

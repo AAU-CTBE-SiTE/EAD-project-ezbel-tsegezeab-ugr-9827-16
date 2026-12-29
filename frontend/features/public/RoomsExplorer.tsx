@@ -15,7 +15,7 @@ import {
 import { useDebounce } from "@/hooks";
 import { ROOM_CATEGORY_LABELS } from "@/lib/constants";
 import { isValidDateRange } from "@/lib/validation";
-import { ApiError, roomService } from "@/services";
+import { ApiError, reservationService, roomService } from "@/services";
 import type { PageResponse, RoomCategory, RoomDto, RoomStatus } from "@/types";
 import { PublicRoomCard } from "./RoomCard";
 
@@ -89,29 +89,46 @@ export function RoomsExplorer() {
     const parsedPrice = Number(debouncedMaxPrice);
     const parsedCapacity = Number(capacity);
 
-    roomService
-      .list({
-        page,
-        size: PAGE_SIZE,
-        search: debouncedSearch.trim() || undefined,
-        category: category || undefined,
-        status: status || undefined,
-        capacity:
-          Number.isFinite(parsedCapacity) && parsedCapacity > 0
-            ? parsedCapacity
-            : undefined,
-        maxPrice:
-          debouncedMaxPrice.trim() !== "" &&
-          Number.isFinite(parsedPrice) &&
-          parsedPrice > 0
-            ? parsedPrice
-            : undefined,
-        checkInDate: checkInDate || undefined,
-        checkOutDate: checkOutDate || undefined,
-      })
-      .then((response) => {
+    const hasDateRange = Boolean(checkInDate) && Boolean(checkOutDate) && !dateRangeInvalid;
+    const roomsPromise = roomService.list({
+      page,
+      size: PAGE_SIZE,
+      search: debouncedSearch.trim() || undefined,
+      category: category || undefined,
+      status: status || undefined,
+      capacity:
+        Number.isFinite(parsedCapacity) && parsedCapacity > 0
+          ? parsedCapacity
+          : undefined,
+      maxPrice:
+        debouncedMaxPrice.trim() !== "" &&
+        Number.isFinite(parsedPrice) &&
+        parsedPrice > 0
+          ? parsedPrice
+          : undefined,
+    });
+    const unavailablePromise = hasDateRange
+      ? reservationService
+          .getUnavailableRoomIds(checkInDate, checkOutDate)
+          .catch(() => [] as number[])
+      : Promise.resolve([] as number[]);
+
+    Promise.all([roomsPromise, unavailablePromise])
+      .then(([response, unavailableIds]) => {
         if (ignore) return;
-        setData(response);
+        if (unavailableIds.length > 0) {
+          const blocked = new Set(unavailableIds.map((id) => String(id)));
+          const filtered = response.content.filter(
+            (room) => !blocked.has(String(room.id))
+          );
+          setData({
+            ...response,
+            content: filtered,
+            totalElements: Math.max(0, response.totalElements - (response.content.length - filtered.length)),
+          });
+        } else {
+          setData(response);
+        }
         setError(null);
       })
       .catch((err) => {
