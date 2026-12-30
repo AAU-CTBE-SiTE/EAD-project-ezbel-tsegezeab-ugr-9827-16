@@ -25,6 +25,9 @@ flowchart LR
     Res --> ResDB[("PostgreSQL: stayease_reservation")]
     Config["Config Server (8888)"] -->|"Git"| GitCfg["GitHub Config Repo"]
     Eureka["Eureka Server (8761)"] -.->|"Service Registry"| GW
+    Eureka -.->|"Service Registry"| Auth
+    Eureka -.->|"Service Registry"| Hotel
+    Eureka -.->|"Service Registry"| Res
     GW -.->|"OTLP traces"| Jaeger["Jaeger (4318 / 16686)"]
     Auth -.->|"OTLP traces"| Jaeger
     Hotel -.->|"OTLP traces"| Jaeger
@@ -43,10 +46,10 @@ flowchart LR
 | **Next.js Frontend** | `3000` | Public hotel site, auth, admin/receptionist dashboard, customer portal, AI chat | None (REST via Gateway only) |
 
 ### Key Design Decisions
-- **Database:** **PostgreSQL 17** (one logical database per domain microservice inside Docker container `stayease-auth-db`). No cross-database JPA relationships.
+- **Database:** **PostgreSQL 17** (one logical database per domain microservice inside Docker Compose container `stayease-compose-postgres` with named volume `stayease_postgres_data`). No cross-database JPA relationships. *(For legacy local host-only runs, `stayease-auth-db` is kept separate and untouched.)*
 - **Security:** Stateless HS256 JWT stored in an `HttpOnly`, `SameSite=Lax` cookie (`STAYEASE_ACCESS_TOKEN`) — zero JWTs in `localStorage`. All services also accept `Authorization: Bearer <token>` as a secondary fallback. BCrypt password hashing; zero password hashes returned in DTOs; secrets loaded strictly from environment variables.
 - **Guest vs User Separation:** A `Guest` in `stayease_reservation` is independent of an authenticated `User` in `stayease_auth` (walk-in guests do not need login accounts). `Guest.linkedUserId` optionally links a registered `CUSTOMER` user. Customer self-booking always resolves the guest from the JWT identity server-side.
-- **Spring AI Grounding:** Integrated into `reservation-service` (`spring-ai-starter-model-ollama` 2.1.1). Builds live, role-scoped context from `hotel-service` and `reservation-service` PostgreSQL repositories. Staff receive operational summaries and today's check-ins; customers only receive public room catalog info plus their own personal reservations. Never invents data or executes writes.
+- **Spring AI Tool Calling:** Integrated into `reservation-service` (`spring-ai-starter-model-ollama` 2.1.1) using genuine **`@Tool` function calling** (`StayEaseAiTools`) with five role-scoped tools: `getRoomCatalog`, `getHotelMetrics`, `getTodaysCheckIns`, `getReservationsOverview`, and `searchGuestReservations`. Returns invoked tool names and sources for transparency; customers only receive public catalog data and their own personal reservations. Never invents data or executes writes.
 - **Frontend Boundary:** Communicates exclusively over HTTP/JSON through `NEXT_PUBLIC_API_BASE_URL` (`http://localhost:8080`). No direct PostgreSQL connections.
 
 ---
@@ -60,6 +63,7 @@ flowchart LR
   - `rooms` (`id BIGSERIAL PK`, `room_number UNIQUE`, `name`, `floor`, `size_sqm`, `description`, `status`, `room_type_id FK -> room_types.id`)
   - `room_amenities` (`room_id FK -> rooms.id`, `amenity`)
   - `room_image_urls` (`room_id FK -> rooms.id`, `image_url`)
+  - `room_images` (`id UUID PK`, `original_filename`, `content_type`, `size_bytes`, `data bytea`, `created_at`)
   - `property_settings` (`id BIGINT PK = 1`, `hotel_name`, `tagline`, `description`, `email`, `phone`, `address`, `city`, `country`, `check_in_time`, `check_out_time`, `currency`, `timezone`)
   - `user_preferences` (`user_id UUID PK`, `email_notifications`, `reservation_alerts`, `daily_summary_report`, `compact_tables`)
 - **`stayease_reservation`**
@@ -91,14 +95,18 @@ flowchart LR
 | `GET` | `/api/v1/rooms`, `/{id}` | Public | Search/filter/paginate rooms (`search`, `status`, `roomTypeId`, `category`, `capacity`, `minPrice`, `maxPrice`) |
 | `POST/PUT/DELETE` | `/api/v1/rooms`, `/{id}` | `ADMIN` | Manage rooms & amenities |
 | `PATCH` | `/api/v1/rooms/{id}/status` | `ADMIN` | Update room status (`AVAILABLE`, `OCCUPIED`, `MAINTENANCE`, `INACTIVE`) |
+| `POST` | `/api/v1/rooms/images` | `ADMIN` | Upload room photo (`multipart/form-data`, JPEG/PNG/WebP, max 5 MB, persisted in `room_images`) |
+| `GET` | `/api/v1/rooms/images/{id}` | Public | Retrieve uploaded room photo with `Content-Type` and caching headers |
+| `DELETE` | `/api/v1/rooms/images/{id}` | `ADMIN` | Delete an uploaded room photo |
 | `GET` | `/api/v1/settings/property` | Public | Read property metadata & currency |
 | `PUT` | `/api/v1/settings/property` | `ADMIN` | Update property settings |
-| `GET/PUT` | `/api/v1/settings/preferences` | Authenticated | Per-user notification & display preferences |
+| `GET/PUT` | `/api/v1/settings/preferences` | `ADMIN` | Admin workspace notification & display preferences |
 
 ### Reservation, Guest, Reports & AI Service (`reservation-service`)
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/api/v1/reservations/unavailable-rooms` | Public | Returns room IDs occupied between `checkInDate` and `checkOutDate` (no guest PII) |
+| `GET` | `/api/v1/reservations/rooms/{roomId}/active-stay` | Public | Returns `{"hasActiveStay": boolean}` for `CHECKED_IN` protection (no guest PII) |
 | `POST` | `/api/v1/reservations` | `CUSTOMER`, `RECEPTIONIST`, `ADMIN` | Create reservation with occupancy & overlap validation |
 | `GET` | `/api/v1/reservations` | `ADMIN`, `RECEPTIONIST` | Search/filter/paginate all reservations |
 | `GET` | `/api/v1/reservations/me` (alias `/my`) | `CUSTOMER` | Current customer's reservations |
@@ -141,7 +149,21 @@ $env:FRONTEND_ORIGIN = "http://localhost:3000"
 
 ---
 
-## 5. How to Run the Complete System (Windows PowerShell)
+## 5. Quick Start
+
+### Option A — Docker Compose (Recommended)
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the complete guide.
+
+```bash
+cp .env.example .env   # fill in database passwords and AUTH_JWT_SECRET
+docker compose up --build -d
+docker compose exec ollama ollama pull llama3.2:3b
+```
+
+A fresh `stayease_postgres_data` volume starts with empty `rooms` and `reservations` tables until created via the UI or API.
+
+### Option B — Local Host Development (Windows PowerShell)
 
 Start services in the following order (use a separate PowerShell window per service, or IntelliJ IDEA Services tab):
 
@@ -196,6 +218,7 @@ Start services in the following order (use a separate PowerShell window per serv
   - Hotel Service: `http://localhost:8080/docs/hotel/v3/api-docs`
   - Reservation, Guests, Reports & AI Service: `http://localhost:8080/docs/reservation/v3/api-docs`
 - **Postman Collection:** [StayEase.postman_collection.json](docs/postman/StayEase.postman_collection.json) (includes Spring AI `@Tool` endpoints)
+- **Distributed Tracing Evidence (Jaeger):** [jaeger-trace.png](docs/evidence/jaeger-trace.png) (trace `5ef8aabda81d9a2b2f7e3a7f8995e128` across `api-gateway` and `reservation-service`)
 - **Deployment Guide (Docker Compose one-command start):** [DEPLOYMENT.md](DEPLOYMENT.md)
 - **Test Users per Role** *(no hardcoded credentials in Git; configure via `.env`)*:
   - `ADMIN`: Bootstrapped via `AUTH_BOOTSTRAP_ADMIN_EMAIL` / `AUTH_BOOTSTRAP_ADMIN_PASSWORD`
@@ -206,11 +229,18 @@ Start services in the following order (use a separate PowerShell window per serv
 
 ## 7. Testing Commands
 
+Load environment variables first so Spring Boot `contextLoads` integration tests resolve DB and JWT placeholders without printing secrets:
+
 ```powershell
-# Backend unit tests
-mvn -f backend\auth-service\pom.xml -Dtest=AuthServiceUnitTests test
-mvn -f backend\hotel-service\pom.xml -Dtest=HotelServiceUnitTests test
-mvn -f backend\reservation-service\pom.xml -Dtest=ReservationServiceUnitTests test
+. .\backend\load-env.ps1
+
+# Backend tests (all modules)
+cd backend\eureka-server; .\mvnw.cmd -o test; cd ..\..
+cd backend\config-server; .\mvnw.cmd -o test; cd ..\..
+cd backend\api-gateway; .\mvnw.cmd -o test; cd ..\..
+cd backend\auth-service; .\mvnw.cmd -o test; cd ..\..
+cd backend\hotel-service; .\mvnw.cmd -o test; cd ..\..
+cd backend\reservation-service; ..\hotel-service\mvnw.cmd -o test; cd ..\..
 
 # Frontend quality checks
 cd frontend
@@ -221,7 +251,7 @@ npm run build
 
 ---
 
-## 7. Directory Structure
+## 8. Directory Structure
 
 ```text
 EAD-project-ezbel-tsegezeab-ugr-9827-16-config/  # Centralized Spring Cloud Config properties

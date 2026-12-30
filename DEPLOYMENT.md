@@ -37,6 +37,9 @@ Fill in required values inside `.env`:
 | `CONFIG_GIT_URI` | No | `https://github.com/AAU-CTBE-SiTE/EAD-project-ezbel-tsegezeab-ugr-9827-16-config.git` | Separate GitHub Spring Cloud Config repository |
 | `FRONTEND_ORIGIN` | No | `http://localhost:3000` | Allowed CORS origin at the API Gateway |
 | `NEXT_PUBLIC_API_BASE_URL` | No | `http://localhost:8080` | API Gateway URL baked into the Next.js bundle |
+| `NEXT_PUBLIC_APP_NAME` | No | `StayEase` | Public application name baked into the Next.js bundle |
+| `NEXT_PUBLIC_APP_TAGLINE` | No | `"A Stay to Remember"` | Brand tagline baked into the Next.js bundle |
+| `NEXT_PUBLIC_AUTH_MODE` | No | `cookie` | Auth transport mode (`cookie` for `HttpOnly` JWT cookie; `memory` fallback) |
 | `OLLAMA_BASE_URL` | No | `http://ollama:11434` | Ollama base URL inside Compose |
 | `OLLAMA_MODEL` | No | `llama3.2:3b` | Tool-calling model name (e.g. `llama3.1:8b`, `qwen2.5:7b`, or `llama3.2:3b`) |
 | `AUTH_BOOTSTRAP_ADMIN_EMAIL` | Optional | `admin@stayease.local` | Seeds an initial `ADMIN` account on first Auth Service startup |
@@ -67,6 +70,8 @@ docker compose ps
 
 > **Port Isolation:** In accordance with the capstone specification, **only `api-gateway` (`8080`) and `frontend` (`3000`) publish host ports**. All databases, Config Server, Eureka, domain microservices, Jaeger, and Ollama communicate strictly over the internal `stayease-net` Docker bridge network.
 
+> **Fresh Database Note:** A brand-new `stayease_postgres_data` volume initializes the three databases (`stayease_auth`, `stayease_hotel`, `stayease_reservation`) with **empty** `rooms` and `reservations` tables. After startup, sign in as `ADMIN` to create room types, rooms, and staff accounts (so `/dashboard` shows `0` rooms until seeded).
+
 ---
 
 ## 4. URLs to Open
@@ -80,7 +85,8 @@ docker compose ps
 | **Hotel Service OpenAPI JSON (via Gateway)** | http://localhost:8080/docs/hotel/v3/api-docs |
 | **Reservation & AI Service OpenAPI JSON (via Gateway)** | http://localhost:8080/docs/reservation/v3/api-docs |
 | **Postman Collection** | `docs/postman/StayEase.postman_collection.json` |
-| **Jaeger UI** | Internal port `16686` inside `stayease-net` (or run `docker port stayease-jaeger` / temporarily forward during demo: `docker run` or port-forward `16686`) |
+| **Jaeger Trace Evidence** | `docs/evidence/jaeger-trace.png` |
+| **Jaeger UI (temporary demo access)** | Not published on the host by Compose. Run an ephemeral forwarder on `frontend_stayease-net` targeting `jaeger:16686`, then open `http://127.0.0.1:16686` (remove with `docker rm -f stayease-jaeger-ui` when done):<br>`docker run --rm -d --name stayease-jaeger-ui --network frontend_stayease-net -p 127.0.0.1:16686:16686 node:22-alpine node -e "const net=require('net');net.createServer(c=>{const u=net.connect(16686,'jaeger');c.pipe(u);u.pipe(c);c.on('error',()=>u.destroy());u.on('error',()=>c.destroy());}).listen(16686,'0.0.0.0');"` |
 
 ---
 
