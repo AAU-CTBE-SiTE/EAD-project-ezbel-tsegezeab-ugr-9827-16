@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Date;
 import java.util.UUID;
 
 @Service
@@ -49,5 +51,17 @@ public class JwtService {
         if (name != null && !name.isBlank()) return name;
         String email = claims.getSubject();
         return email != null && !email.isBlank() ? email : "StayEase Guest";
+    }
+
+    public String generateInternalServiceToken() {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .subject("reservation-service")
+                .claim("userId", "00000000-0000-0000-0000-000000000000")
+                .claim("role", "ADMIN")
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(60)))
+                .signWith(secretKey)
+                .compact();
     }
 }

@@ -15,7 +15,7 @@ public record RegisterRequest(
         @Size(max = 150)
         String email,
 
-        @Size(max = 20)
+        @Size(max = 30)
         String phone,
 
         @NotBlank(message = "Password is required")

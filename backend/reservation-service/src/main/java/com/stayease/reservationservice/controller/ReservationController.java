@@ -77,6 +77,15 @@ public class ReservationController {
         );
     }
 
+    @GetMapping("/rooms/{roomId}/active-stay")
+    public ResponseEntity<java.util.Map<String, Boolean>> hasActiveStayForRoom(
+            @PathVariable Long roomId
+    ) {
+        return ResponseEntity.ok(
+                java.util.Map.of("hasActiveStay", reservationService.hasActiveStayForRoom(roomId))
+        );
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ReservationResponse> getReservationById(
             @PathVariable Long id,

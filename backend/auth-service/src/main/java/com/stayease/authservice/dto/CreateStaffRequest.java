@@ -16,7 +16,7 @@ public record CreateStaffRequest(
         @Size(max = 150)
         String email,
 
-        @Size(max = 20)
+        @Size(max = 30)
         String phone,
 
         @NotNull(message = "Role is required")

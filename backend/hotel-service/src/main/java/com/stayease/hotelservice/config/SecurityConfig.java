@@ -1,6 +1,7 @@
 package com.stayease.hotelservice.config;
 
 import com.stayease.hotelservice.security.JwtAuthenticationFilter;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -55,8 +56,10 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/info", "/actuator/metrics", "/actuator/metrics/**").permitAll()
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // Public read-only hotel catalog (also used by Reservation Service)
                         .requestMatchers(
                                 HttpMethod.GET,
@@ -71,8 +74,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/v1/rooms/**", "/api/v1/room-types/**", "/api/v1/settings/property").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/rooms/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/rooms/**", "/api/v1/room-types/**").hasRole("ADMIN")
-                        // Authenticated preferences
-                        .requestMatchers("/api/v1/settings/preferences").authenticated()
+                        // Admin-only workspace preferences
+                        .requestMatchers("/api/v1/settings/preferences").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(

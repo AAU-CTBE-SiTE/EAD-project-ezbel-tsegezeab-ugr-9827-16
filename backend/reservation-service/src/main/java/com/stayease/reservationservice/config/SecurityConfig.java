@@ -1,6 +1,7 @@
 package com.stayease.reservationservice.config;
 
 import com.stayease.reservationservice.service.JwtAuthenticationFilter;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -55,10 +56,12 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/info", "/actuator/metrics", "/actuator/metrics/**").permitAll()
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // Public date-availability room ID check (returns IDs only, zero guest data)
-                        .requestMatchers(HttpMethod.GET, "/api/v1/reservations/unavailable-rooms").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/reservations/unavailable-rooms", "/api/v1/reservations/rooms/*/active-stay").permitAll()
                         // Reservation endpoints
                         .requestMatchers(HttpMethod.POST, "/api/v1/reservations").hasAnyRole("CUSTOMER", "RECEPTIONIST", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/reservations/me", "/api/v1/reservations/my").hasRole("CUSTOMER")

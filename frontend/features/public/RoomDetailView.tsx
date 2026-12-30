@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -18,27 +17,25 @@ import {
   ErrorMessage,
   Input,
   LoadingState,
+  RoomImage,
   RoomStatusBadge,
   Textarea,
 } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { APP_ROUTES, ROOM_CATEGORY_LABELS } from "@/lib/constants";
 import { calculateNights, formatCurrency } from "@/lib/utils";
-import { isNotPastDate, isValidDateRange } from "@/lib/validation";
+import {
+  getNextDayIso,
+  getTodayIso,
+  isNotPastDate,
+  isValidDateRange,
+} from "@/lib/validation";
 import { ApiError, reservationService, roomService } from "@/services";
 import type { ReservationDto, RoomDto } from "@/types";
 import { getRoomFallbackImage } from "./editorial";
 
 export interface RoomDetailViewProps {
   roomId: string;
-}
-
-function getTodayIso(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
 }
 
 export function RoomDetailView({ roomId }: RoomDetailViewProps) {
@@ -51,7 +48,7 @@ export function RoomDetailView({ roomId }: RoomDetailViewProps) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
 
-  const [checkInDate, setCheckInDate] = useState("");
+  const [checkInDate, setCheckInDate] = useState(todayIso);
   const [checkOutDate, setCheckOutDate] = useState("");
   const [guests, setGuests] = useState("1");
   const [specialRequests, setSpecialRequests] = useState("");
@@ -211,8 +208,9 @@ export function RoomDetailView({ roomId }: RoomDetailViewProps) {
         <div className="space-y-8 lg:col-span-7">
           <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-card">
             <div className="relative aspect-[16/10] w-full bg-surface-muted">
-              <Image
+              <RoomImage
                 src={activeImage}
+                fallbackSrc={getRoomFallbackImage(room.category)}
                 alt={room.name}
                 fill
                 priority
@@ -235,8 +233,9 @@ export function RoomDetailView({ roomId }: RoomDetailViewProps) {
                         : "border-transparent opacity-75 hover:opacity-100"
                     }`}
                   >
-                    <Image
+                    <RoomImage
                       src={imgUrl}
+                      fallbackSrc={getRoomFallbackImage(room.category)}
                       alt={`${room.name} view ${idx + 1}`}
                       fill
                       sizes="96px"
@@ -405,7 +404,11 @@ export function RoomDetailView({ roomId }: RoomDetailViewProps) {
                     min={todayIso}
                     value={checkInDate}
                     onChange={(e) => {
-                      setCheckInDate(e.target.value);
+                      const nextCheckIn = e.target.value;
+                      setCheckInDate(nextCheckIn);
+                      if (checkOutDate && nextCheckIn && checkOutDate <= nextCheckIn) {
+                        setCheckOutDate("");
+                      }
                       setBookingError(null);
                     }}
                   />
@@ -413,7 +416,7 @@ export function RoomDetailView({ roomId }: RoomDetailViewProps) {
                     label="Check-out"
                     type="date"
                     value={checkOutDate}
-                    min={checkInDate || todayIso}
+                    min={getNextDayIso(checkInDate || todayIso)}
                     error={
                       dateRangeInvalid
                         ? "Must be after check-in."

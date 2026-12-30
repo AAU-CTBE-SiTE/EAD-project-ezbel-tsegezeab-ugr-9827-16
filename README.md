@@ -1,13 +1,35 @@
 # StayEase — Hotel Management System
 
+[![StayEase CI](https://github.com/AAU-CTBE-SiTE/EAD-project-ezbel-tsegezeab-ugr-9827-16/actions/workflows/ci.yml/badge.svg)](https://github.com/AAU-CTBE-SiTE/EAD-project-ezbel-tsegezeab-ugr-9827-16/actions/workflows/ci.yml)
+
 > **A Stay to Remember.**  
 > Individual Enterprise Application Development (EAD) Capstone Project — Addis Ababa University, Software Engineering.
 
-StayEase is a full-stack, microservices-based boutique hotel management system built with **Spring Boot 4.2.1 (Java 21)**, **Spring Cloud 2026.0.1**, **PostgreSQL 17**, **Spring AI 2.1.1 (Ollama)**, and **Next.js 16 (React 19, TypeScript, Tailwind CSS)**.
+StayEase is a full-stack, microservices-based boutique hotel management system built with **Spring Boot 4.2.1 (Java 21)**, **Spring Cloud 2026.0.1**, **PostgreSQL 17**, **Spring AI 2.1.1 (Ollama)**, **Springdoc OpenAPI 3.1.1**, **OpenTelemetry / Jaeger**, and **Next.js 16 (React 19, TypeScript, Tailwind CSS)**.
 
 ---
 
 ## 1. Architecture Overview
+
+```mermaid
+flowchart LR
+    Client["Next.js Frontend (3000)"] -->|"HTTP/JSON + HttpOnly JWT"| GW["API Gateway (8080)"]
+    GW -->|"lb://AUTH-SERVICE"| Auth["Auth Service (8081)"]
+    GW -->|"lb://HOTEL-SERVICE"| Hotel["Hotel Service (8082)"]
+    GW -->|"lb://RESERVATION-SERVICE"| Res["Reservation & AI Service (8083)"]
+    Res -->|"RestClient (Eureka)"| Hotel
+    Hotel -->|"Active-stay check"| Res
+    Res -->|"Spring AI @Tool calling"| Ollama["Ollama LLM (11434)"]
+    Auth --> AuthDB[("PostgreSQL: stayease_auth")]
+    Hotel --> HotelDB[("PostgreSQL: stayease_hotel")]
+    Res --> ResDB[("PostgreSQL: stayease_reservation")]
+    Config["Config Server (8888)"] -->|"Git"| GitCfg["GitHub Config Repo"]
+    Eureka["Eureka Server (8761)"] -.->|"Service Registry"| GW
+    GW -.->|"OTLP traces"| Jaeger["Jaeger (4318 / 16686)"]
+    Auth -.->|"OTLP traces"| Jaeger
+    Hotel -.->|"OTLP traces"| Jaeger
+    Res -.->|"OTLP traces"| Jaeger
+```
 
 | Component | Port | Responsibility | Database |
 | --- | ---: | --- | --- |
@@ -166,7 +188,23 @@ Start services in the following order (use a separate PowerShell window per serv
 
 ---
 
-## 6. Testing Commands
+## 6. API Docs, Tracing & Test Users
+
+- **Aggregated Swagger UI:** `http://localhost:8080/swagger-ui.html`
+- **OpenAPI JSONs (via Gateway):**
+  - Auth & Staff Service: `http://localhost:8080/docs/auth/v3/api-docs`
+  - Hotel Service: `http://localhost:8080/docs/hotel/v3/api-docs`
+  - Reservation, Guests, Reports & AI Service: `http://localhost:8080/docs/reservation/v3/api-docs`
+- **Postman Collection:** [StayEase.postman_collection.json](docs/postman/StayEase.postman_collection.json) (includes Spring AI `@Tool` endpoints)
+- **Deployment Guide (Docker Compose one-command start):** [DEPLOYMENT.md](DEPLOYMENT.md)
+- **Test Users per Role** *(no hardcoded credentials in Git; configure via `.env`)*:
+  - `ADMIN`: Bootstrapped via `AUTH_BOOTSTRAP_ADMIN_EMAIL` / `AUTH_BOOTSTRAP_ADMIN_PASSWORD`
+  - `RECEPTIONIST`: Created by `ADMIN` under **Dashboard → Staff → Add staff member**
+  - `CUSTOMER`: Self-registers at `/register`
+
+---
+
+## 7. Testing Commands
 
 ```powershell
 # Backend unit tests

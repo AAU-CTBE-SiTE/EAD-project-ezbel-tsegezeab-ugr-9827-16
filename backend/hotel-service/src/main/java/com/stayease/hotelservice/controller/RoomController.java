@@ -71,11 +71,15 @@ public class RoomController {
     public RoomResponse updateRoomStatus(
             @PathVariable Long id,
             @RequestParam(required = false) RoomStatus status,
+            @RequestParam(required = false) String source,
             @RequestBody(required = false) UpdateRoomStatusRequest body
     ) {
         RoomStatus resolved = body != null && body.status() != null ? body.status() : status;
         if (resolved == null) {
             throw new IllegalArgumentException("Room status is required.");
+        }
+        if ("reservation".equalsIgnoreCase(source)) {
+            return toResponse(roomService.syncRoomStatusFromReservation(id, resolved));
         }
         return toResponse(roomService.updateRoomStatus(id, resolved));
     }

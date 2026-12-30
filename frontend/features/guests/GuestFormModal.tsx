@@ -9,7 +9,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import { pickFieldErrors } from "@/lib/auth";
-import { isValidEmail, isValidPhone } from "@/lib/validation";
+import { isValidEmail, normalizePhone } from "@/lib/validation";
 import { ApiError, guestService } from "@/services";
 import type {
   CreateGuestRequest,
@@ -76,8 +76,9 @@ export function GuestFormModal({
     if (!isValidEmail(email)) {
       next.email = "Please enter a valid email address.";
     }
-    if (!isValidPhone(phone)) {
-      next.phone = "Please enter a valid phone number.";
+    if (!normalizePhone(phone)) {
+      next.phone =
+        "Enter a valid Ethiopian phone number (e.g. 0911223344 or +251911223344) or international number.";
     }
     return next;
   };
@@ -97,7 +98,7 @@ export function GuestFormModal({
       const payload: CreateGuestRequest = {
         fullName: fullName.trim(),
         email: email.trim(),
-        phone: phone.trim(),
+        phone: normalizePhone(phone) ?? phone.trim(),
         address: address.trim() || undefined,
         idDocumentNumber: idDocumentNumber.trim() || undefined,
         nationality: nationality.trim() || undefined,
@@ -195,7 +196,7 @@ export function GuestFormModal({
             label="Phone number"
             type="tel"
             required
-            placeholder="+1 555 010 0100"
+            placeholder="+251 911 223 344"
             value={phone}
             error={errors.phone}
             onChange={(e) => {

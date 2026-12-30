@@ -1,10 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import { Check, Pencil, Trash2 } from "lucide-react";
 import {
   Button,
   Modal,
+  RoomImage,
   RoomStatusBadge,
   Select,
 } from "@/components/ui";
@@ -43,7 +43,7 @@ export function RoomDetailModal({
 }: RoomDetailModalProps) {
   if (!room) return null;
 
-  const imageSrc = room.imageUrls[0] || getRoomFallbackImage(room.category);
+  const fallbackImage = getRoomFallbackImage(room.category);
 
   return (
     <Modal
@@ -86,8 +86,9 @@ export function RoomDetailModal({
     >
       <div className="space-y-5">
         <div className="relative aspect-[16/10] w-full overflow-hidden rounded-lg border border-border bg-surface-muted">
-          <Image
-            src={imageSrc}
+          <RoomImage
+            src={room.imageUrls[0]}
+            fallbackSrc={fallbackImage}
             alt={room.name || `Room ${room.roomNumber}`}
             fill
             sizes="(max-width: 640px) 100vw, 520px"

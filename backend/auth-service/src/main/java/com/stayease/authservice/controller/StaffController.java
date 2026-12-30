@@ -12,6 +12,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -55,16 +57,20 @@ public class StaffController {
     @PutMapping("/{id}")
     public ResponseEntity<StaffResponse> updateStaff(
             @PathVariable UUID id,
-            @Valid @RequestBody UpdateStaffRequest request
+            @Valid @RequestBody UpdateStaffRequest request,
+            @AuthenticationPrincipal UserDetails currentUser
     ) {
-        return ResponseEntity.ok(staffService.updateStaff(id, request));
+        String actorEmail = currentUser != null ? currentUser.getUsername() : null;
+        return ResponseEntity.ok(staffService.updateStaff(id, request, actorEmail));
     }
 
     @PatchMapping("/{id}/status")
     public ResponseEntity<StaffResponse> setActive(
             @PathVariable UUID id,
-            @Valid @RequestBody UpdateStaffStatusRequest request
+            @Valid @RequestBody UpdateStaffStatusRequest request,
+            @AuthenticationPrincipal UserDetails currentUser
     ) {
-        return ResponseEntity.ok(staffService.setActive(id, request.active()));
+        String actorEmail = currentUser != null ? currentUser.getUsername() : null;
+        return ResponseEntity.ok(staffService.setActive(id, request.active(), actorEmail));
     }
 }

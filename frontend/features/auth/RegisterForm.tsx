@@ -12,7 +12,11 @@ import {
   pickFieldErrors,
 } from "@/lib/auth";
 import { APP_ROUTES } from "@/lib/constants";
-import { isStrongPassword, isValidEmail, isValidPhone } from "@/lib/validation";
+import {
+  isStrongPassword,
+  isValidEmail,
+  normalizePhone,
+} from "@/lib/validation";
 import { ApiError } from "@/services";
 
 interface RegisterErrors {
@@ -70,8 +74,9 @@ export function RegisterForm() {
     if (!isValidEmail(email)) {
       next.email = "Please enter a valid email address.";
     }
-    if (!isValidPhone(phone)) {
-      next.phone = "Please enter a valid phone number.";
+    if (!normalizePhone(phone)) {
+      next.phone =
+        "Enter a valid Ethiopian phone number (e.g. 0911223344 or +251911223344) or international number.";
     }
     if (!isStrongPassword(password)) {
       next.password =
@@ -99,7 +104,7 @@ export function RegisterForm() {
       const result = await register({
         fullName: fullName.trim(),
         email: email.trim(),
-        phone: phone.trim(),
+        phone: normalizePhone(phone) ?? phone.trim(),
         password,
       });
 
@@ -218,7 +223,7 @@ export function RegisterForm() {
         type="tel"
         autoComplete="tel"
         required
-        placeholder="+1 555 010 0100"
+        placeholder="+251 911 223 344"
         value={phone}
         error={errors.phone}
         onChange={(e) => {

@@ -1,8 +1,10 @@
 package com.stayease.authservice;
 
+import com.stayease.authservice.config.AdminBootstrapRunner;
 import com.stayease.authservice.dto.CreateStaffRequest;
 import com.stayease.authservice.dto.LoginRequest;
 import com.stayease.authservice.dto.RegisterRequest;
+import com.stayease.authservice.dto.UpdateStaffRequest;
 import com.stayease.authservice.entity.User;
 import com.stayease.authservice.entity.UserRole;
 import com.stayease.authservice.exception.DuplicateResourceException;
@@ -10,6 +12,7 @@ import com.stayease.authservice.repository.UserRepository;
 import com.stayease.authservice.service.AuthService;
 import com.stayease.authservice.service.JwtService;
 import com.stayease.authservice.service.StaffService;
+import com.stayease.authservice.util.PhoneNumberUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -103,6 +106,87 @@ class AuthServiceUnitTests {
                         "Agent",
                         "TempPass123"
                 ))
+        );
+    }
+
+    @Test
+    void phoneNormalizationSupportsEthiopianAndInternationalFormats() {
+        assertEquals("+251911223344", PhoneNumberUtils.normalizeRequired("0911 22 33 44"));
+        assertEquals("+251711223344", PhoneNumberUtils.normalizeRequired("0711223344"));
+        assertEquals("+251111234567", PhoneNumberUtils.normalizeRequired("011-123-4567"));
+        assertEquals("+251911223344", PhoneNumberUtils.normalizeRequired("251911223344"));
+        assertEquals("+251911223344", PhoneNumberUtils.normalizeRequired("00251911223344"));
+        assertEquals("+14155550100", PhoneNumberUtils.normalizeRequired("+1 (415) 555-0100"));
+
+        assertThrows(IllegalArgumentException.class, () -> PhoneNumberUtils.normalizeRequired("12345"));
+        assertThrows(IllegalArgumentException.class, () -> PhoneNumberUtils.normalizeRequired("+25191122"));
+        assertThrows(IllegalArgumentException.class, () -> PhoneNumberUtils.normalizeRequired("abc-1234567"));
+    }
+
+    @Test
+    void adminBootstrapCreatesSingleBcryptAdminWithoutDuplicates() {
+        when(userRepository.existsByEmail("admin@stayease.com")).thenReturn(false).thenReturn(true);
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AdminBootstrapRunner runner = new AdminBootstrapRunner(
+                userRepository,
+                passwordEncoder,
+                "Admin@StayEase.com",
+                "StrongAdmin123!",
+                "StayEase Administrator"
+        );
+        runner.run();
+        runner.run();
+
+        verify(userRepository, times(1)).save(argThat(u ->
+                u.getEmail().equals("admin@stayease.com")
+                        && u.getRole() == UserRole.ADMIN
+                        && u.isActive()
+                        && passwordEncoder.matches("StrongAdmin123!", u.getPassword())
+        ));
+    }
+
+    @Test
+    void staffServicePreventsSelfDeactivationAndDemotion() {
+        UUID adminId = UUID.randomUUID();
+        User admin = new User();
+        setField(admin, "id", adminId);
+        admin.setFullName("StayEase Administrator");
+        admin.setEmail("admin@stayease.com");
+        admin.setRole(UserRole.ADMIN);
+        admin.setActive(true);
+
+        when(userRepository.findById(adminId)).thenReturn(Optional.of(admin));
+        when(userRepository.countByRoleAndActiveTrue(UserRole.ADMIN)).thenReturn(2L);
+
+        assertThrows(IllegalStateException.class, () ->
+                staffService.setActive(adminId, false, "admin@stayease.com")
+        );
+
+        assertThrows(IllegalStateException.class, () ->
+                staffService.updateStaff(
+                        adminId,
+                        new UpdateStaffRequest("Admin", null, UserRole.RECEPTIONIST, null, null, null),
+                        "admin@stayease.com"
+                )
+        );
+    }
+
+    @Test
+    void staffServicePreventsDeactivatingLastActiveAdmin() {
+        UUID targetAdminId = UUID.randomUUID();
+        User targetAdmin = new User();
+        setField(targetAdmin, "id", targetAdminId);
+        targetAdmin.setFullName("Primary Admin");
+        targetAdmin.setEmail("primary@stayease.com");
+        targetAdmin.setRole(UserRole.ADMIN);
+        targetAdmin.setActive(true);
+
+        when(userRepository.findById(targetAdminId)).thenReturn(Optional.of(targetAdmin));
+        when(userRepository.countByRoleAndActiveTrue(UserRole.ADMIN)).thenReturn(1L);
+
+        assertThrows(IllegalStateException.class, () ->
+                staffService.setActive(targetAdminId, false, "other.admin@stayease.com")
         );
     }
 

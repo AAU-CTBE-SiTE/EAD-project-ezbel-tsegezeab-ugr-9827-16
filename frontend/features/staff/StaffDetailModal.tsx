@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Button, Modal, StatusBadge } from "@/components/ui";
+import { useAuth } from "@/hooks";
 import { USER_ROLE_LABELS } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
 import { staffService } from "@/services";
@@ -33,6 +34,7 @@ export function StaffDetailModal({
   onToggleActive,
   isUpdatingStatus,
 }: StaffDetailModalProps) {
+  const { user: loggedInUser } = useAuth();
   const [freshStaff, setFreshStaff] = useState<StaffDto | null>(null);
 
   useEffect(() => {
@@ -59,6 +61,12 @@ export function StaffDetailModal({
 
   if (!current) return null;
 
+  const isSelf = Boolean(
+    loggedInUser &&
+      (loggedInUser.id === current.id ||
+        loggedInUser.email.toLowerCase() === current.email.toLowerCase())
+  );
+
   return (
     <Modal
       open={open}
@@ -71,6 +79,12 @@ export function StaffDetailModal({
           <Button
             variant={current.active ? "danger" : "outline"}
             size="sm"
+            disabled={isSelf && current.active}
+            title={
+              isSelf && current.active
+                ? "You cannot deactivate your own account."
+                : undefined
+            }
             isLoading={isUpdatingStatus}
             onClick={() => onToggleActive(current)}
           >

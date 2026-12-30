@@ -10,7 +10,12 @@ import {
   Select,
 } from "@/components/ui";
 import { pickFieldErrors } from "@/lib/auth";
-import { isStrongPassword, isValidEmail, isValidPhone } from "@/lib/validation";
+import { useAuth } from "@/hooks";
+import {
+  isStrongPassword,
+  isValidEmail,
+  normalizePhone,
+} from "@/lib/validation";
 import { ApiError, staffService } from "@/services";
 import type {
   CreateStaffRequest,
@@ -50,7 +55,15 @@ export function StaffFormModal({
   onClose,
   onSaved,
 }: StaffFormModalProps) {
+  const { user: loggedInUser } = useAuth();
   const isEdit = Boolean(staff);
+  const isSelf = Boolean(
+    isEdit &&
+      staff &&
+      loggedInUser &&
+      (loggedInUser.id === staff.id ||
+        loggedInUser.email.toLowerCase() === staff.email.toLowerCase())
+  );
 
   const [fullName, setFullName] = useState(staff?.fullName ?? "");
   const [email, setEmail] = useState(staff?.email ?? "");
@@ -82,8 +95,9 @@ export function StaffFormModal({
     if (!isEdit && !isValidEmail(email)) {
       next.email = "Please enter a valid work email address.";
     }
-    if (phone.trim() && !isValidPhone(phone)) {
-      next.phone = "Please enter a valid phone number.";
+    if (phone.trim() && !normalizePhone(phone)) {
+      next.phone =
+        "Enter a valid Ethiopian phone number (e.g. 0911223344 or +251911223344) or international number.";
     }
     if (!isEdit && !isStrongPassword(temporaryPassword)) {
       next.temporaryPassword =
@@ -107,7 +121,7 @@ export function StaffFormModal({
       if (isEdit && staff) {
         const payload: UpdateStaffRequest = {
           fullName: fullName.trim(),
-          phone: phone.trim() || undefined,
+          phone: phone.trim() ? normalizePhone(phone) ?? phone.trim() : undefined,
           role,
           department: department.trim() || undefined,
           jobTitle: jobTitle.trim() || undefined,
@@ -118,7 +132,7 @@ export function StaffFormModal({
         const payload: CreateStaffRequest = {
           fullName: fullName.trim(),
           email: email.trim(),
-          phone: phone.trim() || undefined,
+          phone: phone.trim() ? normalizePhone(phone) ?? phone.trim() : undefined,
           role,
           department: department.trim() || undefined,
           jobTitle: jobTitle.trim() || undefined,
@@ -219,9 +233,13 @@ export function StaffFormModal({
           <Select
             label="Role"
             required
+            disabled={isSelf}
             value={role}
             options={ROLE_OPTIONS}
             error={errors.role}
+            hint={
+              isSelf ? "You cannot change your own Administrator role." : undefined
+            }
             onChange={(e) => {
               setRole(e.target.value as StaffRole);
               clearFieldError("role");
@@ -230,7 +248,7 @@ export function StaffFormModal({
           <Input
             label="Phone number"
             type="tel"
-            placeholder="Optional"
+            placeholder="+251 911 223 344 (optional)"
             value={phone}
             error={errors.phone}
             onChange={(e) => {

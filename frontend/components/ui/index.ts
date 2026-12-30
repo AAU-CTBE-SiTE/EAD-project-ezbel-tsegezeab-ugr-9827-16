@@ -11,3 +11,4 @@ export * from "./LoadingState";
 export * from "./ErrorMessage";
 export * from "./EmptyState";
 export * from "./Pagination";
+export * from "./RoomImage";

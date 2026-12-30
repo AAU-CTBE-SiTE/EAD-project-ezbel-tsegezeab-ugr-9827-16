@@ -8,10 +8,14 @@ import com.stayease.reservationservice.dto.response.RoomTypeResponse;
 import com.stayease.reservationservice.entity.Guest;
 import com.stayease.reservationservice.entity.Reservation;
 import com.stayease.reservationservice.enums.ReservationStatus;
+import com.stayease.reservationservice.repository.GuestRepository;
 import com.stayease.reservationservice.repository.ReservationRepository;
 import com.stayease.reservationservice.security.AuthenticatedUser;
 import com.stayease.reservationservice.service.GuestService;
+import com.stayease.reservationservice.service.ReportService;
 import com.stayease.reservationservice.service.ReservationService;
+import com.stayease.reservationservice.service.StayEaseAiTools;
+import com.stayease.reservationservice.util.PhoneNumberUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
@@ -163,5 +167,76 @@ class ReservationServiceUnitTests {
                 AccessDeniedException.class,
                 () -> reservationService.cancelReservation(9L, "Oops", customerActor)
         );
+    }
+
+    @Test
+    void reservationPhoneNormalizationSupportsEthiopianAndInternationalFormats() {
+        assertEquals("+251911223344", PhoneNumberUtils.normalizeRequired("0911223344"));
+        assertEquals("+442079460958", PhoneNumberUtils.normalizeRequired("+44 20 7946 0958"));
+        assertThrows(IllegalArgumentException.class, () -> PhoneNumberUtils.normalizeRequired("000"));
+    }
+
+    @Test
+    void lifecycleTransitionsSyncRoomStatusWithHotelService() {
+        Guest guest = new Guest();
+        guest.setId(UUID.randomUUID());
+        guest.setFullName("Test Guest");
+        guest.setEmail("guest@example.com");
+
+        Reservation reservation = new Reservation();
+        reservation.setId(20L);
+        reservation.setReservationReference("STAY-SYNC01");
+        reservation.setGuest(guest);
+        reservation.setRoomId(15L);
+        reservation.setRoomNumber("205");
+        reservation.setRoomName("Deluxe Room");
+        reservation.setRoomCategory("DELUXE");
+        reservation.setCurrency("USD");
+        reservation.setCheckInDate(LocalDate.now().plusDays(1));
+        reservation.setCheckOutDate(LocalDate.now().plusDays(3));
+        reservation.setNumberOfGuests(2);
+        reservation.setPricePerNight(new BigDecimal("150.00"));
+        reservation.setTotalPrice(new BigDecimal("300.00"));
+        reservation.setStatus(ReservationStatus.PENDING);
+
+        when(reservationRepository.findById(20L)).thenReturn(Optional.of(reservation));
+        when(reservationRepository.save(any(Reservation.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(reservationRepository.countOverlappingReservations(any(), any(), any(), any(), any())).thenReturn(0L);
+        when(reservationRepository.existsByRoomIdAndStatusIn(eq(15L), any())).thenReturn(false);
+
+        reservationService.confirmReservation(20L, staffActor);
+        verify(hotelServiceClient).syncRoomStatus(15L, "OCCUPIED");
+
+        reservationService.checkInReservation(20L, staffActor);
+        verify(hotelServiceClient, times(2)).syncRoomStatus(15L, "OCCUPIED");
+
+        reservationService.checkOutReservation(20L, staffActor);
+        verify(hotelServiceClient).syncRoomStatus(15L, "AVAILABLE");
+
+        reservation.setStatus(ReservationStatus.CONFIRMED);
+        reservationService.cancelReservation(20L, "Changed plans", staffActor);
+        verify(hotelServiceClient, times(2)).syncRoomStatus(15L, "AVAILABLE");
+    }
+
+    @Test
+    void aiToolsEnforceRoleScopingAndRecordProvenance() {
+        ReportService reportService = mock(ReportService.class);
+        GuestRepository guestRepository = mock(GuestRepository.class);
+        StayEaseAiTools customerTools = new StayEaseAiTools(
+                customerActor,
+                hotelServiceClient,
+                reservationRepository,
+                guestRepository,
+                reportService
+        );
+
+        assertTrue(customerTools.getHotelMetrics().containsKey("error"));
+        assertTrue(customerTools.getTodaysCheckIns().containsKey("error"));
+        assertTrue(customerTools.searchGuestReservations("Alice").containsKey("error"));
+        assertEquals(
+                List.of("getHotelMetrics", "getTodaysCheckIns", "searchGuestReservations"),
+                customerTools.getToolsCalled()
+        );
+        verifyNoInteractions(reportService);
     }
 }

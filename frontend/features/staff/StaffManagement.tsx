@@ -141,6 +141,7 @@ export function StaffManagement() {
     setPage(0);
     setLoading(true);
     setError(null);
+    setReloadKey((prev) => prev + 1);
   };
 
   const handleSaved = (saved: StaffDto, mode: "create" | "edit") => {

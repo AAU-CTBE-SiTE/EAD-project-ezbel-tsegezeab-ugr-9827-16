@@ -15,7 +15,12 @@ import { useDebounce } from "@/hooks";
 import { pickFieldErrors } from "@/lib/auth";
 import { ROOM_CATEGORY_LABELS } from "@/lib/constants";
 import { calculateNights, formatCurrency } from "@/lib/utils";
-import { isNotPastDate, isValidDateRange } from "@/lib/validation";
+import {
+  getNextDayIso,
+  getTodayIso,
+  isNotPastDate,
+  isValidDateRange,
+} from "@/lib/validation";
 import {
   ApiError,
   guestService,
@@ -41,14 +46,6 @@ const ALLOWED_FIELD_KEYS = [
 
 type ReservationFieldKey = (typeof ALLOWED_FIELD_KEYS)[number];
 type ReservationFormErrors = Partial<Record<ReservationFieldKey, string>>;
-
-function getTodayIso(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
 
 export function NewReservationModal({
   open,
@@ -144,8 +141,12 @@ export function NewReservationModal({
       .then(([response, unavailableIds]) => {
         if (ignore) return;
         const blocked = new Set(unavailableIds.map((id) => String(id)));
-        setAvailableRooms(
-          response.content.filter((room) => !blocked.has(String(room.id)))
+        const filtered = response.content.filter(
+          (room) => !blocked.has(String(room.id))
+        );
+        setAvailableRooms(filtered);
+        setRoomId((prev) =>
+          prev && !filtered.some((room) => String(room.id) === prev) ? "" : prev
         );
         setRoomsError(null);
       })
@@ -170,7 +171,8 @@ export function NewReservationModal({
     };
   }, [open, checkInDate, checkOutDate, hasValidRange, numberOfGuests]);
 
-  const selectedRoom = availableRooms.find((room) => room.id === roomId) ?? null;
+  const selectedRoom =
+    availableRooms.find((room) => String(room.id) === roomId) ?? null;
 
   const clearFieldError = (field: ReservationFieldKey) => {
     setErrors((prev) => {
@@ -266,7 +268,7 @@ export function NewReservationModal({
       room.pricePerNight,
       room.currency
     )}/night, up to ${room.capacity})`,
-    value: room.id,
+    value: String(room.id),
   }));
 
   const handleGuestCreated = (createdGuest: GuestDto) => {
@@ -382,7 +384,11 @@ export function NewReservationModal({
             value={checkInDate}
             error={errors.checkInDate}
             onChange={(e) => {
-              setCheckInDate(e.target.value);
+              const nextCheckIn = e.target.value;
+              setCheckInDate(nextCheckIn);
+              if (checkOutDate && nextCheckIn && checkOutDate <= nextCheckIn) {
+                setCheckOutDate("");
+              }
               setRoomsLoading(true);
               clearFieldError("checkInDate");
               clearFieldError("checkOutDate");
@@ -392,7 +398,7 @@ export function NewReservationModal({
             label="Check-out"
             type="date"
             required
-            min={checkInDate || todayIso}
+            min={getNextDayIso(checkInDate || todayIso)}
             value={checkOutDate}
             error={errors.checkOutDate}
             onChange={(e) => {

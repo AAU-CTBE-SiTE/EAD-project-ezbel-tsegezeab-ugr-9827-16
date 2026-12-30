@@ -14,7 +14,7 @@ import {
 } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { pickFieldErrors } from "@/lib/auth";
-import { isStrongPassword, isValidPhone } from "@/lib/validation";
+import { isStrongPassword, normalizePhone } from "@/lib/validation";
 import { ApiError, authService } from "@/services";
 
 const PROFILE_KEYS = ["fullName", "phone"] as const;
@@ -58,8 +58,9 @@ export function ProfileSettingsForm() {
     if (fullName.trim().length < 2) {
       next.fullName = "Please enter your full name.";
     }
-    if (phone.trim() && !isValidPhone(phone)) {
-      next.phone = "Please enter a valid phone number.";
+    if (phone.trim() && !normalizePhone(phone)) {
+      next.phone =
+        "Enter a valid Ethiopian phone number (e.g. 0911223344 or +251911223344) or international number.";
     }
     setProfileErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -68,7 +69,7 @@ export function ProfileSettingsForm() {
     try {
       await authService.updateProfile({
         fullName: fullName.trim(),
-        phone: phone.trim() || undefined,
+        phone: phone.trim() ? normalizePhone(phone) ?? phone.trim() : undefined,
       });
       await refreshUser();
       setProfileSuccess("Your profile has been updated.");
@@ -198,7 +199,7 @@ export function ProfileSettingsForm() {
             <Input
               label="Phone number"
               type="tel"
-              placeholder="Optional"
+              placeholder="+251 911 223 344 (optional)"
               value={phone}
               error={profileErrors.phone}
               onChange={(e) => {

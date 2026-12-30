@@ -83,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const statusRef = useRef<AuthStatus>("loading");
   const pathnameRef = useRef<string>(pathname);
   const handlingUnauthorizedRef = useRef(false);
+  const verifyingSessionRef = useRef<Promise<boolean> | null>(null);
 
   useEffect(() => {
     statusRef.current = status;
@@ -126,8 +127,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Global 401 handler with concurrency deduplication and redirect-loop guards.
+  // Global 401 handler with concurrency deduplication, session verification, and loop guards.
+  // Verifies against GET /api/v1/auth/me before logging out so a transient/secondary 401
+  // never falsely kicks an active administrator out of their session.
   useEffect(() => {
+    const expireAndRedirect = () => {
+      if (handlingUnauthorizedRef.current) return;
+      handlingUnauthorizedRef.current = true;
+      clearInMemoryAccessToken();
+      setUser(null);
+      setStatus("unauthenticated");
+      setSessionExpired(true);
+
+      const currentPath =
+        typeof window !== "undefined"
+          ? window.location.pathname
+          : pathnameRef.current;
+      const rawCurrent =
+        typeof window !== "undefined"
+          ? `${window.location.pathname}${window.location.search}`
+          : currentPath;
+      const safeNext = getSafeRedirectPath(rawCurrent);
+      const loginUrl = safeNext
+        ? `${APP_ROUTES.login}?reason=expired&next=${encodeURIComponent(safeNext)}`
+        : `${APP_ROUTES.login}?reason=expired`;
+
+      router.replace(loginUrl);
+    };
+
     const handleUnauthorized = () => {
       if (handlingUnauthorizedRef.current) return;
 
@@ -152,22 +179,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      handlingUnauthorizedRef.current = true;
-      clearInMemoryAccessToken();
-      setUser(null);
-      setStatus("unauthenticated");
-      setSessionExpired(true);
+      // Deduplicate concurrent 401 checks against Auth Service /me.
+      if (verifyingSessionRef.current) return;
 
-      const rawCurrent =
-        typeof window !== "undefined"
-          ? `${window.location.pathname}${window.location.search}`
-          : currentPath;
-      const safeNext = getSafeRedirectPath(rawCurrent);
-      const loginUrl = safeNext
-        ? `${APP_ROUTES.login}?reason=expired&next=${encodeURIComponent(safeNext)}`
-        : `${APP_ROUTES.login}?reason=expired`;
-
-      router.replace(loginUrl);
+      verifyingSessionRef.current = authService
+        .getCurrentUser()
+        .then((currentUser) => {
+          if (isValidAuthUser(currentUser)) {
+            setUser(currentUser);
+            return true;
+          }
+          expireAndRedirect();
+          return false;
+        })
+        .catch((err) => {
+          if (err instanceof ApiError && err.status === 401) {
+            expireAndRedirect();
+            return false;
+          }
+          // Network or 5xx error on verification must not falsely destroy an active session.
+          return true;
+        })
+        .finally(() => {
+          verifyingSessionRef.current = null;
+        });
     };
 
     registerUnauthorizedHandler(handleUnauthorized);

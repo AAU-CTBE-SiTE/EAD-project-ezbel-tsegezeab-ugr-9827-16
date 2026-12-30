@@ -9,10 +9,11 @@ import type {
   PageResponse,
   RoomDto,
   RoomFilterParams,
+  RoomImageUploadResponse,
   UpdateRoomRequest,
   UpdateRoomStatusRequest,
 } from "@/types";
-import { apiClient } from "./api-client";
+import { apiClient, uploadGatewayFile } from "./api-client";
 
 export const roomService = {
   list(params?: RoomFilterParams): Promise<PageResponse<RoomDto>> {
@@ -44,5 +45,22 @@ export const roomService = {
 
   remove(id: string): Promise<void> {
     return apiClient.delete<void>(`${API_PATHS.rooms}/${encodeURIComponent(id)}`);
+  },
+
+  uploadImage(
+    file: File,
+    onProgress?: (percent: number) => void
+  ): Promise<RoomImageUploadResponse> {
+    return uploadGatewayFile<RoomImageUploadResponse>(
+      API_PATHS.roomImages,
+      file,
+      onProgress
+    );
+  },
+
+  deleteImage(imageId: string): Promise<void> {
+    return apiClient.delete<void>(
+      `${API_PATHS.roomImages}/${encodeURIComponent(imageId)}`
+    );
   },
 };

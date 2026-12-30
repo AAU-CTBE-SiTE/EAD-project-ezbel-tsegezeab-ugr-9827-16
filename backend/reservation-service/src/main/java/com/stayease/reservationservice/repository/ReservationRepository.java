@@ -88,4 +88,17 @@ public interface ReservationRepository
     );
 
     List<Reservation> findByCheckInDateAndStatusIn(LocalDate date, Collection<ReservationStatus> statuses);
+
+    boolean existsByRoomIdAndStatusIn(Long roomId, Collection<ReservationStatus> statuses);
+
+    boolean existsByRoomIdAndStatus(Long roomId, ReservationStatus status);
+
+    @Query("""
+            SELECT DISTINCT r.roomId
+            FROM Reservation r
+            WHERE r.status IN :statuses
+            """)
+    List<Long> findDistinctRoomIdsByStatusIn(
+            @Param("statuses") Collection<ReservationStatus> statuses
+    );
 }

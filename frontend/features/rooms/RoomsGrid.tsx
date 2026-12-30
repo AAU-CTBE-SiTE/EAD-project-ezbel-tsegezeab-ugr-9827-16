@@ -1,8 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import { ArrowUpRight, Maximize2, Users, Wifi } from "lucide-react";
-import { RoomStatusBadge } from "@/components/ui";
+import { RoomImage, RoomStatusBadge } from "@/components/ui";
 import { getRoomFallbackImage } from "@/features/public/editorial";
 import { ROOM_CATEGORY_LABELS } from "@/lib/constants";
 import { formatCurrency } from "@/lib/utils";
@@ -17,7 +16,6 @@ export function RoomsGrid({ rooms, onViewRoom }: RoomsGridProps) {
   return (
     <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
       {rooms.map((room) => {
-        const imageSrc = room.imageUrls[0] || getRoomFallbackImage(room.category);
         const hasWifi = room.amenities.some((item) =>
           item.toLowerCase().includes("wi-fi") ||
           item.toLowerCase().includes("wifi")
@@ -29,8 +27,9 @@ export function RoomsGrid({ rooms, onViewRoom }: RoomsGridProps) {
             className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-card transition-shadow hover:shadow-elevated"
           >
             <div className="relative aspect-[16/10] w-full overflow-hidden bg-surface-muted">
-              <Image
-                src={imageSrc}
+              <RoomImage
+                src={room.imageUrls[0]}
+                fallbackSrc={getRoomFallbackImage(room.category)}
                 alt={room.name || `Room ${room.roomNumber}`}
                 fill
                 sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"

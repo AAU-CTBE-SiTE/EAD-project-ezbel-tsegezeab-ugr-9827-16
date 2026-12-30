@@ -35,6 +35,10 @@ export function clearInMemoryAccessToken(): void {
   inMemoryAccessToken = null;
 }
 
+export function getInMemoryAccessToken(): string | null {
+  return inMemoryAccessToken;
+}
+
 export function registerUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }
@@ -200,6 +204,92 @@ function normalizePagePayload(payload: unknown): unknown {
     }
   }
   return payload;
+}
+
+export function uploadGatewayFile<T>(
+  path: string,
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<T> {
+  if (/^https?:\/\//i.test(path)) {
+    return Promise.reject(
+      new Error(
+        "Direct service URLs are disallowed. Use gateway-relative API paths (e.g. /api/v1/rooms/images)."
+      )
+    );
+  }
+
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const url = `${env.apiBaseUrl}${normalizedPath}`;
+
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.withCredentials = env.authMode === "cookie";
+    xhr.setRequestHeader("Accept", "application/json");
+
+    if (env.authMode === "memory" && inMemoryAccessToken) {
+      xhr.setRequestHeader("Authorization", `Bearer ${inMemoryAccessToken}`);
+    }
+
+    xhr.upload.onprogress = (event) => {
+      if (!onProgress || !event.lengthComputable || event.total <= 0) return;
+      const percent = Math.min(100, Math.round((event.loaded / event.total) * 100));
+      onProgress(percent);
+    };
+
+    xhr.onerror = () => {
+      reject(
+        new ApiError({
+          status: 0,
+          error: "Network Error",
+          message:
+            "Unable to connect to the StayEase API Gateway while uploading the photo.",
+        })
+      );
+    };
+
+    xhr.onload = () => {
+      let parsed: Partial<ApiErrorResponse> | null = null;
+      try {
+        if (xhr.responseText) {
+          parsed = JSON.parse(xhr.responseText) as Partial<ApiErrorResponse>;
+        }
+      } catch {
+        parsed = null;
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress?.(100);
+        resolve(parsed as T);
+        return;
+      }
+
+      if (xhr.status === 401 && unauthorizedHandler) {
+        unauthorizedHandler();
+      }
+
+      reject(
+        new ApiError({
+          timestamp: parsed?.timestamp,
+          status: parsed?.status ?? xhr.status,
+          error: parsed?.error ?? (xhr.statusText || "Upload Error"),
+          message:
+            parsed?.message ??
+            (xhr.status === 413
+              ? "Image file is too large. Maximum allowed size is 5 MB."
+              : `Upload failed with status ${xhr.status}.`),
+          path: parsed?.path,
+          code: parsed?.code,
+          fieldErrors: parsed?.fieldErrors,
+        })
+      );
+    };
+
+    const formData = new FormData();
+    formData.append("file", file);
+    xhr.send(formData);
+  });
 }
 
 export const apiClient = {

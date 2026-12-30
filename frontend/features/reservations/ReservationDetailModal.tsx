@@ -21,7 +21,12 @@ import {
 } from "@/components/ui";
 import { ROOM_CATEGORY_LABELS } from "@/lib/constants";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { isNotPastDate, isValidDateRange } from "@/lib/validation";
+import {
+  getNextDayIso,
+  getTodayIso,
+  isNotPastDate,
+  isValidDateRange,
+} from "@/lib/validation";
 import { ApiError, reservationService, roomService } from "@/services";
 import {
   ALLOWED_RESERVATION_TRANSITIONS,
@@ -150,8 +155,12 @@ export function ReservationDetailModal({
     e.preventDefault();
     setSaveError(null);
 
-    if (!editCheckIn || !isNotPastDate(editCheckIn)) {
-      setSaveError("Check-in date cannot be in the past.");
+    if (!editCheckIn) {
+      setSaveError("Check-in date is required.");
+      return;
+    }
+    if (editCheckIn !== current.checkInDate && !isNotPastDate(editCheckIn)) {
+      setSaveError("New check-in date cannot be in the past.");
       return;
     }
     if (!isValidDateRange(editCheckIn, editCheckOut)) {
@@ -299,14 +308,25 @@ export function ReservationDetailModal({
               label="Check-in"
               type="date"
               required
+              min={
+                current.checkInDate < getTodayIso()
+                  ? undefined
+                  : getTodayIso()
+              }
               value={editCheckIn}
-              onChange={(e) => setEditCheckIn(e.target.value)}
+              onChange={(e) => {
+                const nextIn = e.target.value;
+                setEditCheckIn(nextIn);
+                if (editCheckOut && nextIn && editCheckOut <= nextIn) {
+                  setEditCheckOut("");
+                }
+              }}
             />
             <Input
               label="Check-out"
               type="date"
               required
-              min={editCheckIn || undefined}
+              min={editCheckIn ? getNextDayIso(editCheckIn) : getNextDayIso(getTodayIso())}
               value={editCheckOut}
               onChange={(e) => setEditCheckOut(e.target.value)}
             />

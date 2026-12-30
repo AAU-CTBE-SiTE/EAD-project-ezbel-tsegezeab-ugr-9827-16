@@ -14,7 +14,11 @@ import {
 } from "@/components/ui";
 import { useDebounce } from "@/hooks";
 import { ROOM_CATEGORY_LABELS } from "@/lib/constants";
-import { isValidDateRange } from "@/lib/validation";
+import {
+  getNextDayIso,
+  getTodayIso,
+  isValidDateRange,
+} from "@/lib/validation";
 import { ApiError, reservationService, roomService } from "@/services";
 import type { PageResponse, RoomCategory, RoomDto, RoomStatus } from "@/types";
 import { PublicRoomCard } from "./RoomCard";
@@ -57,6 +61,7 @@ function parseInitialCategory(value: string | null): RoomCategory | "" {
 export function RoomsExplorer() {
   const searchParams = useSearchParams();
   const initialCategory = parseInitialCategory(searchParams.get("category"));
+  const todayIso = getTodayIso();
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<RoomCategory | "">(initialCategory);
@@ -178,6 +183,7 @@ export function RoomsExplorer() {
     setPage(0);
     setError(null);
     setLoading(true);
+    setReloadKey((prev) => prev + 1);
   };
 
   const rooms = data?.content ?? [];
@@ -231,9 +237,14 @@ export function RoomsExplorer() {
           <Input
             label="Check-in"
             type="date"
+            min={todayIso}
             value={checkInDate}
             onChange={(e) => {
-              setCheckInDate(e.target.value);
+              const nextCheckIn = e.target.value;
+              setCheckInDate(nextCheckIn);
+              if (checkOutDate && nextCheckIn && checkOutDate <= nextCheckIn) {
+                setCheckOutDate("");
+              }
               setPage(0);
             }}
           />
@@ -241,7 +252,7 @@ export function RoomsExplorer() {
             label="Check-out"
             type="date"
             value={checkOutDate}
-            min={checkInDate || undefined}
+            min={getNextDayIso(checkInDate || todayIso)}
             error={
               dateRangeInvalid
                 ? "Check-out date must be after check-in date."

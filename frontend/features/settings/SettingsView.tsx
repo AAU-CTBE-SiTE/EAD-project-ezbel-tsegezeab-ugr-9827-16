@@ -16,7 +16,7 @@ import {
 } from "@/components/ui";
 import { useAuth } from "@/hooks/useAuth";
 import { pickFieldErrors } from "@/lib/auth";
-import { isValidEmail, isValidPhone } from "@/lib/validation";
+import { isValidEmail, normalizePhone } from "@/lib/validation";
 import { ApiError, settingsService } from "@/services";
 import type { PropertySettingsDto, UserPreferencesDto } from "@/types";
 import { ProfileSettingsForm } from "./ProfileSettingsForm";
@@ -123,15 +123,22 @@ function PropertySettingsTab({ canEdit }: { canEdit: boolean }) {
     if (!isValidEmail(form.email)) {
       next.email = "Enter a valid contact email.";
     }
-    if (form.phone.trim() && !isValidPhone(form.phone)) {
-      next.phone = "Enter a valid contact phone number.";
+    if (form.phone.trim() && !normalizePhone(form.phone)) {
+      next.phone =
+        "Enter a valid Ethiopian phone number (e.g. 0911223344 or +251911223344) or international number.";
     }
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
     setSaving(true);
     try {
-      const saved = await settingsService.updateProperty(form);
+      const normalizedPhone = form.phone.trim()
+        ? normalizePhone(form.phone) ?? form.phone.trim()
+        : "";
+      const saved = await settingsService.updateProperty({
+        ...form,
+        phone: normalizedPhone,
+      });
       setForm(saved);
       setSuccess("Property settings have been saved.");
     } catch (err) {

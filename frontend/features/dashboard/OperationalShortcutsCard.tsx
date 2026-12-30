@@ -91,7 +91,7 @@ const SHORTCUT_ITEMS: readonly ShortcutItem[] = [
     description: "Configure hotel details, profile, and preferences.",
     href: APP_ROUTES.dashboardSettings,
     icon: Settings,
-    roles: ["ADMIN", "RECEPTIONIST"],
+    roles: ["ADMIN"],
   },
 ];
 

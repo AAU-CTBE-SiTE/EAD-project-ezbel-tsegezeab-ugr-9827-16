@@ -1,0 +1,210 @@
+{
+  "info": {
+    "name": "StayEase — Hotel Management System API",
+    "description": "Postman collection targeting the StayEase Spring Cloud API Gateway ({{baseUrl}} = http://localhost:8080). Covers Auth, Staff, Hotel/Rooms/Images/Settings, Reservations, Guests, Reports, and Spring AI Assistant (@Tool calling).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "roomId", "value": "1" },
+    { "key": "guestId", "value": "" },
+    { "key": "reservationId", "value": "" },
+    { "key": "staffId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register Customer",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Example Guest\",\n  \"email\": \"guest@example.com\",\n  \"phone\": \"+251911223344\",\n  \"password\": \"StrongPass123!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login (sets STAYEASE_ACCESS_TOKEN cookie)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@stayease.com\",\n  \"password\": \"CHANGE_ME\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Current User (/me)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/auth/me" }
+        },
+        {
+          "name": "Logout",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/auth/logout" }
+        }
+      ]
+    },
+    {
+      "name": "Staff (ADMIN)",
+      "item": [
+        {
+          "name": "List Staff",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/staff?page=0&size=9" }
+        },
+        {
+          "name": "Create Receptionist",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/staff",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"New Receptionist\",\n  \"email\": \"receptionist@stayease.local\",\n  \"phone\": \"+251911000111\",\n  \"role\": \"RECEPTIONIST\",\n  \"department\": \"Front Desk\",\n  \"jobTitle\": \"Receptionist\",\n  \"temporaryPassword\": \"TempPass123!\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Hotel & Rooms",
+      "item": [
+        {
+          "name": "List Room Types (Public)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/room-types" }
+        },
+        {
+          "name": "List Rooms (Public)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/rooms?page=0&size=20" }
+        },
+        {
+          "name": "Get Room by ID (Public)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/rooms/{{roomId}}" }
+        },
+        {
+          "name": "Upload Room Photo (ADMIN)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/v1/rooms/images",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{ "key": "file", "type": "file", "src": "" }]
+            }
+          }
+        },
+        {
+          "name": "Get Property Settings (Public)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/settings/property" }
+        },
+        {
+          "name": "Get Admin Preferences (ADMIN)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/settings/preferences" }
+        }
+      ]
+    },
+    {
+      "name": "Guests & Reservations",
+      "item": [
+        {
+          "name": "List Guests (Staff)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/guests?page=0&size=20" }
+        },
+        {
+          "name": "Check Unavailable Rooms (Public)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/reservations/unavailable-rooms?checkInDate=2027-01-10&checkOutDate=2027-01-12" }
+        },
+        {
+          "name": "Create Reservation",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reservations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"guestId\": \"{{guestId}}\",\n  \"roomId\": {{roomId}},\n  \"checkInDate\": \"2027-01-10\",\n  \"checkOutDate\": \"2027-01-12\",\n  \"numberOfGuests\": 1,\n  \"specialRequests\": \"Early check-in if possible\"\n}"
+            }
+          }
+        },
+        {
+          "name": "List Reservations (Staff)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/reservations?page=0&size=10" }
+        },
+        {
+          "name": "Confirm Reservation (Staff)",
+          "request": { "method": "PATCH", "url": "{{baseUrl}}/api/v1/reservations/{{reservationId}}/confirm" }
+        },
+        {
+          "name": "Check-in Reservation (Staff)",
+          "request": { "method": "PATCH", "url": "{{baseUrl}}/api/v1/reservations/{{reservationId}}/check-in" }
+        },
+        {
+          "name": "Check-out Reservation (Staff)",
+          "request": { "method": "PATCH", "url": "{{baseUrl}}/api/v1/reservations/{{reservationId}}/check-out" }
+        },
+        {
+          "name": "Cancel Reservation",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reservations/{{reservationId}}/cancel",
+            "body": { "mode": "raw", "raw": "{ \"reason\": \"Guest changed dates\" }" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reports",
+      "item": [
+        {
+          "name": "Dashboard Summary (Staff)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/reports/dashboard" }
+        },
+        {
+          "name": "Analytics (ADMIN)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/reports/analytics?from=2026-12-01&to=2026-12-31" }
+        }
+      ]
+    },
+    {
+      "name": "Spring AI Assistant",
+      "item": [
+        {
+          "name": "Chat (Room Availability & Metrics Tool Calling)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/ai/chat",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"How many rooms are currently occupied and how many are available?\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Chat (Today's Check-ins — Staff Tool Calling)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/ai/chat",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"List today's scheduled check-ins.\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "OpenAPI Docs",
+      "item": [
+        { "name": "Auth OpenAPI JSON", "request": { "method": "GET", "url": "{{baseUrl}}/docs/auth/v3/api-docs" } },
+        { "name": "Hotel OpenAPI JSON", "request": { "method": "GET", "url": "{{baseUrl}}/docs/hotel/v3/api-docs" } },
+        { "name": "Reservation OpenAPI JSON", "request": { "method": "GET", "url": "{{baseUrl}}/docs/reservation/v3/api-docs" } }
+      ]
+    }
+  ]
+}

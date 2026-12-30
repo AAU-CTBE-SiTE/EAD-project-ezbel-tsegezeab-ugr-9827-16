@@ -9,8 +9,10 @@ import com.stayease.reservationservice.exception.ResourceNotFoundException;
 import com.stayease.reservationservice.repository.GuestRepository;
 import com.stayease.reservationservice.repository.ReservationRepository;
 import com.stayease.reservationservice.security.AuthenticatedUser;
+import com.stayease.reservationservice.util.PhoneNumberUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,8 +38,22 @@ public class GuestService {
     @Transactional(readOnly = true)
     public Page<GuestResponse> listGuests(String search, Pageable pageable) {
         String normalizedSearch =
-                (search == null || search.isBlank()) ? null : search.trim();
-        return guestRepository.searchGuests(normalizedSearch, pageable)
+                (search == null || search.isBlank()) ? null : search.trim().toLowerCase(Locale.ROOT);
+
+        Specification<Guest> spec = (root, query, cb) -> {
+            if (normalizedSearch == null) {
+                return cb.conjunction();
+            }
+            String pattern = "%" + normalizedSearch + "%";
+            return cb.or(
+                    cb.like(cb.lower(root.get("fullName")), pattern),
+                    cb.like(cb.lower(root.get("email")), pattern),
+                    cb.like(cb.lower(root.get("phone")), pattern),
+                    cb.like(cb.lower(cb.coalesce(root.get("nationality"), "")), pattern)
+            );
+        };
+
+        return guestRepository.findAll(spec, pageable)
                 .map(this::toResponse);
     }
 
@@ -63,7 +79,7 @@ public class GuestService {
         Guest guest = new Guest();
         guest.setFullName(request.fullName().trim());
         guest.setEmail(email);
-        guest.setPhone(request.phone().trim());
+        guest.setPhone(PhoneNumberUtils.normalizeRequired(request.phone()));
         guest.setAddress(blankToNull(request.address()));
         guest.setIdDocumentNumber(blankToNull(request.idDocumentNumber()));
         guest.setNationality(blankToNull(request.nationality()));
@@ -84,7 +100,7 @@ public class GuestService {
 
         guest.setFullName(request.fullName().trim());
         guest.setEmail(email);
-        guest.setPhone(request.phone().trim());
+        guest.setPhone(PhoneNumberUtils.normalizeRequired(request.phone()));
         guest.setAddress(blankToNull(request.address()));
         guest.setIdDocumentNumber(blankToNull(request.idDocumentNumber()));
         guest.setNationality(blankToNull(request.nationality()));

@@ -38,6 +38,12 @@ public class ReservationService {
                     ReservationStatus.CHECKED_IN
             );
 
+    public static final List<ReservationStatus> ROOM_OCCUPYING_STATUSES =
+            List.of(
+                    ReservationStatus.CONFIRMED,
+                    ReservationStatus.CHECKED_IN
+            );
+
     private final ReservationRepository reservationRepository;
     private final GuestService guestService;
     private final HotelServiceClient hotelServiceClient;
@@ -317,7 +323,9 @@ public class ReservationService {
         }
 
         reservation.setStatus(ReservationStatus.CONFIRMED);
-        return ReservationMapper.toResponse(reservationRepository.save(reservation));
+        Reservation saved = reservationRepository.save(reservation);
+        hotelServiceClient.syncRoomStatus(saved.getRoomId(), "OCCUPIED");
+        return ReservationMapper.toResponse(saved);
     }
 
     public ReservationResponse cancelReservation(Long id, String reason, AuthenticatedUser actor) {
@@ -334,7 +342,9 @@ public class ReservationService {
 
         reservation.setStatus(ReservationStatus.CANCELLED);
         reservation.setCancellationReason(blankToNull(reason));
-        return ReservationMapper.toResponse(reservationRepository.save(reservation));
+        Reservation saved = reservationRepository.save(reservation);
+        syncRoomAvailableIfNoActiveOccupancy(saved.getRoomId());
+        return ReservationMapper.toResponse(saved);
     }
 
     public ReservationResponse checkInReservation(Long id, AuthenticatedUser actor) {
@@ -346,7 +356,9 @@ public class ReservationService {
             throw new IllegalStateException("Only confirmed reservations can be checked in.");
         }
         reservation.setStatus(ReservationStatus.CHECKED_IN);
-        return ReservationMapper.toResponse(reservationRepository.save(reservation));
+        Reservation saved = reservationRepository.save(reservation);
+        hotelServiceClient.syncRoomStatus(saved.getRoomId(), "OCCUPIED");
+        return ReservationMapper.toResponse(saved);
     }
 
     public ReservationResponse checkOutReservation(Long id, AuthenticatedUser actor) {
@@ -358,7 +370,20 @@ public class ReservationService {
             throw new IllegalStateException("Only checked-in reservations can be checked out.");
         }
         reservation.setStatus(ReservationStatus.CHECKED_OUT);
-        return ReservationMapper.toResponse(reservationRepository.save(reservation));
+        Reservation saved = reservationRepository.save(reservation);
+        syncRoomAvailableIfNoActiveOccupancy(saved.getRoomId());
+        return ReservationMapper.toResponse(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean hasActiveStayForRoom(Long roomId) {
+        return reservationRepository.existsByRoomIdAndStatus(roomId, ReservationStatus.CHECKED_IN);
+    }
+
+    private void syncRoomAvailableIfNoActiveOccupancy(Long roomId) {
+        if (!reservationRepository.existsByRoomIdAndStatusIn(roomId, ROOM_OCCUPYING_STATUSES)) {
+            hotelServiceClient.syncRoomStatus(roomId, "AVAILABLE");
+        }
     }
 
     private void enforceReadAccess(Reservation reservation, AuthenticatedUser actor) {

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BarChart3 } from "lucide-react";
+import { BarChart3, RotateCcw } from "lucide-react";
 import {
+  Button,
   Card,
   CardContent,
   CardDescription,
@@ -93,6 +94,17 @@ export function ReportsView() {
     setReloadKey((prev) => prev + 1);
   };
 
+  const handleResetRange = () => {
+    const nextDefaults = getDefaultDateRange();
+    setFrom(nextDefaults.from);
+    setTo(nextDefaults.to);
+    setLoading(true);
+    setError(null);
+    setReloadKey((prev) => prev + 1);
+  };
+
+  const isCustomRange = from !== defaults.from || to !== defaults.to;
+
   return (
     <div className="space-y-6">
       {/* Header matching reports.png */}
@@ -130,9 +142,23 @@ export function ReportsView() {
               }}
             />
           </div>
-          <p className="text-xs text-muted">
-            Filters apply to all analytics figures below.
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            {isCustomRange ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleResetRange}
+                leftIcon={
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                }
+              >
+                Reset dates
+              </Button>
+            ) : null}
+            <p className="text-xs text-muted">
+              Filters apply to all analytics figures below.
+            </p>
+          </div>
         </div>
       </Card>
 

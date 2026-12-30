@@ -5,4 +5,4 @@ export * from "./FeaturedCategoriesSection";
 export * from "./AmenitiesGridSection";
 export * from "./RoomsExplorer";
 export * from "./RoomDetailView";
-export * from "./ContactForm";
+export * from "./HospitalityDeskInfo";

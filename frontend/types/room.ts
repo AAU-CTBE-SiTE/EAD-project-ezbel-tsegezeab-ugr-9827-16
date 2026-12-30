@@ -61,6 +61,14 @@ export interface UpdateRoomStatusRequest {
   status: RoomStatus;
 }
 
+export interface RoomImageUploadResponse {
+  id: string;
+  url: string;
+  contentType: string;
+  originalFilename: string;
+  sizeBytes: number;
+}
+
 export interface RoomFilterParams extends PaginationParams {
   search?: string;
   category?: RoomCategory;

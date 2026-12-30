@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button, ErrorMessage, Input, Textarea } from "@/components/ui";
-import { isValidEmail, isValidPhone } from "@/lib/validation";
+import { isValidEmail, normalizePhone } from "@/lib/validation";
 
 interface ContactErrors {
   fullName?: string;
@@ -30,8 +30,9 @@ export function ContactForm() {
     if (!isValidEmail(email)) {
       next.email = "Please enter a valid email address.";
     }
-    if (phone.trim() && !isValidPhone(phone)) {
-      next.phone = "Please enter a valid phone number.";
+    if (phone.trim() && !normalizePhone(phone)) {
+      next.phone =
+        "Enter a valid Ethiopian phone number (e.g. 0911223344 or +251911223344) or international number.";
     }
     if (subject.trim().length < 3) {
       next.subject = "Please provide a brief subject.";

@@ -4,9 +4,11 @@ import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
+import java.net.http.HttpClient;
 import java.time.Duration;
 
 @Configuration
@@ -28,14 +30,17 @@ public class HotelClientConfig {
 
     /**
      * Load-balanced RestClient.Builder strictly for Eureka service-discovery calls
-     * (e.g. HotelServiceClient calling http://hotel-service).
+     * (e.g. HotelServiceClient calling http://hotel-service). Uses JDK HttpClient so
+     * HTTP PATCH requests are supported natively.
      */
     @Bean("hotelLoadBalancedRestClientBuilder")
     @LoadBalanced
     public RestClient.Builder hotelLoadBalancedRestClientBuilder() {
-        SimpleClientHttpRequestFactory requestFactory =
-                new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(5));
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .build();
+        JdkClientHttpRequestFactory requestFactory =
+                new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(Duration.ofSeconds(10));
         return RestClient.builder().requestFactory(requestFactory);
     }

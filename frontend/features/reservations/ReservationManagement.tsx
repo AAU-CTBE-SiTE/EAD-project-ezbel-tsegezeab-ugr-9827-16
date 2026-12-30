@@ -168,6 +168,7 @@ export function ReservationManagement() {
     setPage(0);
     setLoading(true);
     setError(null);
+    setReloadKey((prev) => prev + 1);
   };
 
   const handleRequestTransition = (

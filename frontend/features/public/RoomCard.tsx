@@ -1,7 +1,6 @@
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, BedDouble, Maximize2, Users } from "lucide-react";
-import { RoomStatusBadge } from "@/components/ui";
+import { RoomImage, RoomStatusBadge } from "@/components/ui";
 import { APP_ROUTES, ROOM_CATEGORY_LABELS } from "@/lib/constants";
 import { formatCurrency } from "@/lib/utils";
 import type { RoomDto } from "@/types";
@@ -12,14 +11,14 @@ export interface PublicRoomCardProps {
 }
 
 export function PublicRoomCard({ room }: PublicRoomCardProps) {
-  const imageSrc = room.imageUrls[0] || getRoomFallbackImage(room.category);
   const detailHref = `${APP_ROUTES.rooms}/${encodeURIComponent(room.id)}`;
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-card transition-shadow hover:shadow-elevated">
       <div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-muted">
-        <Image
-          src={imageSrc}
+        <RoomImage
+          src={room.imageUrls[0]}
+          fallbackSrc={getRoomFallbackImage(room.category)}
           alt={room.name}
           fill
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"

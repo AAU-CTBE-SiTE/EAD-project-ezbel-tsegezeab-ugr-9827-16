@@ -35,6 +35,7 @@ export const API_PATHS = {
   staff: "/api/v1/staff",
   // Hotel Service (via API Gateway)
   rooms: "/api/v1/rooms",
+  roomImages: "/api/v1/rooms/images",
   roomTypes: "/api/v1/room-types",
   settingsProperty: "/api/v1/settings/property",
   settingsPreferences: "/api/v1/settings/preferences",
@@ -158,7 +159,7 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
     label: "Settings",
     href: APP_ROUTES.dashboardSettings,
     icon: "settings",
-    roles: ["ADMIN", "RECEPTIONIST"],
+    roles: ["ADMIN"],
     implemented: true,
   },
 ];

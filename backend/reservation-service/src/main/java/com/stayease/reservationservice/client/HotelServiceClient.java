@@ -3,8 +3,11 @@ package com.stayease.reservationservice.client;
 import com.stayease.reservationservice.dto.response.RoomResponse;
 import com.stayease.reservationservice.dto.response.RoomTypeResponse;
 import com.stayease.reservationservice.exception.ResourceNotFoundException;
+import com.stayease.reservationservice.service.JwtService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -18,13 +21,16 @@ public class HotelServiceClient {
     private static final String HOTEL_SERVICE_URL = "http://hotel-service";
 
     private final RestClient restClient;
+    private final JwtService jwtService;
 
     public HotelServiceClient(
-            @Qualifier("hotelLoadBalancedRestClientBuilder") RestClient.Builder restClientBuilder
+            @Qualifier("hotelLoadBalancedRestClientBuilder") RestClient.Builder restClientBuilder,
+            JwtService jwtService
     ) {
         this.restClient = restClientBuilder
                 .baseUrl(HOTEL_SERVICE_URL)
                 .build();
+        this.jwtService = jwtService;
     }
 
     public RoomResponse getRoomById(Long roomId) {
@@ -78,6 +84,17 @@ public class HotelServiceClient {
             // Fallback to USD when property settings cannot be read.
         }
         return "USD";
+    }
+
+    public void syncRoomStatus(Long roomId, String status) {
+        String serviceToken = jwtService.generateInternalServiceToken();
+        restClient.patch()
+                .uri("/api/v1/rooms/{id}/status?source=reservation", roomId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + serviceToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("status", status))
+                .retrieve()
+                .toBodilessEntity();
     }
 
     private record PagePayload<T>(List<T> content) {}

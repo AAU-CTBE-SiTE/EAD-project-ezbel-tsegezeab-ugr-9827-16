@@ -1,5 +1,6 @@
 package com.stayease.hotelservice.service;
 
+import com.stayease.hotelservice.client.ReservationServiceClient;
 import com.stayease.hotelservice.entity.Room;
 import com.stayease.hotelservice.entity.RoomStatus;
 import com.stayease.hotelservice.entity.RoomType;
@@ -8,6 +9,7 @@ import com.stayease.hotelservice.exception.ResourceNotFoundException;
 import com.stayease.hotelservice.repository.RoomRepository;
 import com.stayease.hotelservice.repository.RoomTypeRepository;
 import jakarta.persistence.criteria.Predicate;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -24,12 +26,22 @@ public class RoomService {
 
     private final RoomRepository roomRepository;
     private final RoomTypeRepository roomTypeRepository;
+    private final ReservationServiceClient reservationServiceClient;
 
     public RoomService(
             RoomRepository roomRepository,
             RoomTypeRepository roomTypeRepository) {
+        this(roomRepository, roomTypeRepository, null);
+    }
+
+    @Autowired
+    public RoomService(
+            RoomRepository roomRepository,
+            RoomTypeRepository roomTypeRepository,
+            ReservationServiceClient reservationServiceClient) {
         this.roomRepository = roomRepository;
         this.roomTypeRepository = roomTypeRepository;
+        this.reservationServiceClient = reservationServiceClient;
     }
 
     public Room createRoom(Room room, Long roomTypeId) {
@@ -156,6 +168,13 @@ public class RoomService {
         existingRoom.setDescription(updatedRoom.getDescription());
         existingRoom.setRoomType(roomType);
         if (updatedRoom.getStatus() != null) {
+            if (updatedRoom.getStatus() == RoomStatus.AVAILABLE
+                    && reservationServiceClient != null
+                    && reservationServiceClient.hasActiveStay(id)) {
+                throw new IllegalStateException(
+                        "Cannot mark room as AVAILABLE while it has an active stay."
+                );
+            }
             existingRoom.setStatus(updatedRoom.getStatus());
         }
         if (updatedRoom.getAmenities() != null) {
@@ -170,6 +189,23 @@ public class RoomService {
 
     public Room updateRoomStatus(Long id, RoomStatus status) {
         Room room = getRoomById(id);
+        if (status == RoomStatus.AVAILABLE
+                && reservationServiceClient != null
+                && reservationServiceClient.hasActiveStay(id)) {
+            throw new IllegalStateException(
+                    "Cannot mark room as AVAILABLE while it has an active stay."
+            );
+        }
+        room.setStatus(status);
+        return roomRepository.save(room);
+    }
+
+    public Room syncRoomStatusFromReservation(Long id, RoomStatus status) {
+        Room room = getRoomById(id);
+        if (room.getStatus() == RoomStatus.MAINTENANCE
+                || room.getStatus() == RoomStatus.INACTIVE) {
+            return room;
+        }
         room.setStatus(status);
         return roomRepository.save(room);
     }

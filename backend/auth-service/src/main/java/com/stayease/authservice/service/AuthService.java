@@ -5,6 +5,7 @@ import com.stayease.authservice.entity.User;
 import com.stayease.authservice.entity.UserRole;
 import com.stayease.authservice.exception.DuplicateResourceException;
 import com.stayease.authservice.repository.UserRepository;
+import com.stayease.authservice.util.PhoneNumberUtils;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -42,7 +43,7 @@ public class AuthService {
         User user = new User();
         user.setFullName(request.fullName().trim());
         user.setEmail(email);
-        user.setPhone(request.phone() != null ? request.phone().trim() : null);
+        user.setPhone(PhoneNumberUtils.normalizeOptional(request.phone()));
         user.setPassword(passwordEncoder.encode(request.password()));
         user.setRole(UserRole.CUSTOMER);
         user.setActive(true);
@@ -94,7 +95,7 @@ public class AuthService {
     ) {
         User user = findUserByEmail(userDetails.getUsername());
         user.setFullName(request.fullName().trim());
-        user.setPhone(request.phone() != null ? request.phone().trim() : null);
+        user.setPhone(PhoneNumberUtils.normalizeOptional(request.phone()));
         return toUserResponse(userRepository.save(user));
     }
 

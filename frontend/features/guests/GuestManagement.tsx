@@ -87,6 +87,7 @@ export function GuestManagement() {
     setPage(0);
     setLoading(true);
     setError(null);
+    setReloadKey((prev) => prev + 1);
   };
 
   const handleOpenCreate = () => {

@@ -8,12 +8,16 @@ import com.stayease.authservice.entity.UserRole;
 import com.stayease.authservice.exception.DuplicateResourceException;
 import com.stayease.authservice.exception.ResourceNotFoundException;
 import com.stayease.authservice.repository.UserRepository;
+import com.stayease.authservice.util.PhoneNumberUtils;
+import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -47,10 +51,33 @@ public class StaffService {
             throw new IllegalArgumentException("Staff role must be ADMIN or RECEPTIONIST.");
         }
         String normalizedSearch =
-                (search == null || search.isBlank()) ? null : search.trim();
+                (search == null || search.isBlank()) ? null : search.trim().toLowerCase(Locale.ROOT);
+
+        Specification<User> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(root.get("role").in(STAFF_ROLES));
+
+            if (role != null) {
+                predicates.add(cb.equal(root.get("role"), role));
+            }
+            if (active != null) {
+                predicates.add(cb.equal(root.get("active"), active));
+            }
+            if (normalizedSearch != null) {
+                String pattern = "%" + normalizedSearch + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("fullName")), pattern),
+                        cb.like(cb.lower(root.get("email")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("department"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("jobTitle"), "")), pattern)
+                ));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
 
         return userRepository
-                .findStaff(STAFF_ROLES, role, active, normalizedSearch, pageable)
+                .findAll(spec, pageable)
                 .map(this::toResponse);
     }
 
@@ -73,7 +100,7 @@ public class StaffService {
         User user = new User();
         user.setFullName(request.fullName().trim());
         user.setEmail(email);
-        user.setPhone(blankToNull(request.phone()));
+        user.setPhone(PhoneNumberUtils.normalizeOptional(request.phone()));
         user.setRole(request.role());
         user.setDepartment(blankToNull(request.department()));
         user.setJobTitle(blankToNull(request.jobTitle()));
@@ -84,17 +111,32 @@ public class StaffService {
     }
 
     public StaffResponse updateStaff(UUID id, UpdateStaffRequest request) {
+        return updateStaff(id, request, null);
+    }
+
+    public StaffResponse updateStaff(UUID id, UpdateStaffRequest request, String actorEmail) {
         User user = findStaffOrThrow(id);
+        boolean isSelf = actorEmail != null
+                && user.getEmail().equalsIgnoreCase(actorEmail.trim());
 
         if (request.fullName() != null && !request.fullName().isBlank()) {
             user.setFullName(request.fullName().trim());
         }
         if (request.phone() != null) {
-            user.setPhone(blankToNull(request.phone()));
+            user.setPhone(PhoneNumberUtils.normalizeOptional(request.phone()));
         }
         if (request.role() != null) {
             if (request.role() == UserRole.CUSTOMER) {
                 throw new IllegalArgumentException("Staff role must be ADMIN or RECEPTIONIST.");
+            }
+            if (isSelf && user.getRole() == UserRole.ADMIN && request.role() != UserRole.ADMIN) {
+                throw new IllegalStateException("You cannot remove your own Administrator role.");
+            }
+            if (user.getRole() == UserRole.ADMIN
+                    && request.role() != UserRole.ADMIN
+                    && user.isActive()
+                    && userRepository.countByRoleAndActiveTrue(UserRole.ADMIN) <= 1) {
+                throw new IllegalStateException("At least one active Administrator account is required.");
             }
             user.setRole(request.role());
         }
@@ -105,6 +147,9 @@ public class StaffService {
             user.setJobTitle(blankToNull(request.jobTitle()));
         }
         if (request.active() != null) {
+            if (!request.active()) {
+                assertCanDeactivate(user, actorEmail);
+            }
             user.setActive(request.active());
         }
 
@@ -112,9 +157,27 @@ public class StaffService {
     }
 
     public StaffResponse setActive(UUID id, boolean active) {
+        return setActive(id, active, null);
+    }
+
+    public StaffResponse setActive(UUID id, boolean active, String actorEmail) {
         User user = findStaffOrThrow(id);
+        if (!active) {
+            assertCanDeactivate(user, actorEmail);
+        }
         user.setActive(active);
         return toResponse(userRepository.save(user));
+    }
+
+    private void assertCanDeactivate(User target, String actorEmail) {
+        if (actorEmail != null && target.getEmail().equalsIgnoreCase(actorEmail.trim())) {
+            throw new IllegalStateException("You cannot deactivate your own account.");
+        }
+        if (target.getRole() == UserRole.ADMIN
+                && target.isActive()
+                && userRepository.countByRoleAndActiveTrue(UserRole.ADMIN) <= 1) {
+            throw new IllegalStateException("At least one active Administrator account is required.");
+        }
     }
 
     private User findStaffOrThrow(UUID id) {
